@@ -14,14 +14,19 @@ log = logging.getLogger("codeingo.mail")
 
 
 class MailError(Exception):
-    pass
+    """Sending failed. `detail` is the provider's own reason (shown only to admins, never to learners)."""
+
+    def __init__(self, message: str, detail: str = ""):
+        super().__init__(message)
+        self.detail = detail
 
 
-def send(to: str, subject: str, text: str, html: str | None = None, headers: dict[str, str] | None = None) -> None:
+def send(to: str, subject: str, text: str, html: str | None = None, headers: dict[str, str] | None = None) -> str | None:
+    """Sends one email. Returns a short note about how the provider accepted it (Brevo: the message id), or None."""
     s = get_settings()
     if not s.email_configured:
         if s.is_production:
-            raise MailError("email is not configured")
+            raise MailError("email is not configured", "Neither BREVO_API_KEY nor SMTP_HOST is set on the server.")
         # Development only: no mail server, so show the message in the API console instead.
         log.warning("EMAIL (dev, not sent) to=%s subject=%r\n%s", to, subject, text)
         if s.mail_outbox_file:
@@ -30,8 +35,7 @@ def send(to: str, subject: str, text: str, html: str | None = None, headers: dic
         return
 
     if s.brevo_api_key:
-        _send_brevo(to, subject, text, html, headers)
-        return
+        return _send_brevo(to, subject, text, html, headers)
 
     sender = s.smtp_from or s.smtp_username
     msg = EmailMessage()
@@ -59,15 +63,16 @@ def send(to: str, subject: str, text: str, html: str | None = None, headers: dic
             server.send_message(msg)
     except (OSError, smtplib.SMTPException) as exc:
         log.error("sending email failed: %s", exc)
-        raise MailError("could not send email") from exc
+        raise MailError("could not send email", f"{type(exc).__name__}: {exc}"[:300]) from exc
+    return "accepted by the SMTP server"
 
 
-def _send_brevo(to: str, subject: str, text: str, html: str | None, headers: dict[str, str] | None) -> None:
+def _send_brevo(to: str, subject: str, text: str, html: str | None, headers: dict[str, str] | None) -> str | None:
     """Sends through Brevo's HTTPS API (port 443, so it works where SMTP ports are blocked)."""
     s = get_settings()
     name, address = parseaddr(s.mail_from or s.smtp_from)
     if not address:
-        raise MailError("MAIL_FROM is not set")
+        raise MailError("MAIL_FROM is not set", "MAIL_FROM (the sender address) is empty on the server.")
     body: dict = {
         "sender": {"email": address, **({"name": name} if name else {})},
         "to": [{"email": to}],
@@ -87,7 +92,11 @@ def _send_brevo(to: str, subject: str, text: str, html: str | None, headers: dic
         )
     except httpx.HTTPError as exc:
         log.error("sending email via Brevo failed: %s", exc)
-        raise MailError("could not send email") from exc
+        raise MailError("could not send email", f"Could not reach Brevo: {type(exc).__name__}: {exc}"[:300]) from exc
     if resp.status_code >= 300:
         log.error("Brevo rejected the email: HTTP %s %s", resp.status_code, resp.text[:300])
-        raise MailError("could not send email")
+        raise MailError("could not send email", f"Brevo refused it: HTTP {resp.status_code} {resp.text[:250]}")
+    try:  # the message id is only a nicety for the admin's test email - never let reading it break a send
+        return f"Brevo accepted it (message id {resp.json().get('messageId', '?')})"
+    except (ValueError, AttributeError):
+        return "Brevo accepted it"

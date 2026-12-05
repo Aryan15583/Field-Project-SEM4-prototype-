@@ -371,6 +371,57 @@ function Debug() {
   );
 }
 
+function EmailCheck() {
+  const [busy, setBusy] = useState(false);
+  const [res, setRes] = useState(null);
+  const [error, setError] = useState("");
+  const run = async () => {
+    setBusy(true);
+    setError("");
+    setRes(null);
+    try {
+      setRes(await api("/api/admin/test-email", { method: "POST" }));
+    } catch (e) {
+      setError(/not found/i.test(e.message) ? "The server doesn't have this check yet - wait until the API has finished redeploying on Render, then try again." : e.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+  const row = (label, value) =>
+    value ? (
+      <p>
+        <span className="label mr-2">{label}</span>
+        <span className="break-words font-semibold">{value}</span>
+      </p>
+    ) : null;
+  return (
+    <section className="tint-red card card-accent space-y-3 p-5">
+      <h2 className="flex items-center gap-3 font-extrabold">
+        Email check <span className="chip bg-primary/10 text-primary">Admin only</span>
+      </h2>
+      <p className="text-sm font-semibold text-muted">
+        Sends a test email to <b>your own address</b> and shows exactly what the mail service answered. Use it when sign-in codes
+        are not arriving.
+      </p>
+      <button type="button" className="btn-primary" disabled={busy} onClick={run}>
+        {busy ? "Sending…" : "Send me a test email"}
+      </button>
+      <ErrorNote>{error}</ErrorNote>
+      {res && (
+        <div className={`space-y-1.5 rounded-2xl border-2 p-4 text-sm ${res.ok ? "border-ok bg-ok/10" : "border-bad bg-bad/10"}`} role="status">
+          <p className="font-extrabold">{res.ok ? "The mail service accepted the message" : "The mail service did not send it"}</p>
+          {row("To", res.to)}
+          {row("Provider", res.provider)}
+          {row("From", res.from)}
+          {row("Answer", res.detail)}
+          {row("What to do", res.hint)}
+          {row("Next", res.next)}
+        </div>
+      )}
+    </section>
+  );
+}
+
 export default function Admin() {
   const [tab, setTab] = useState("content");
   return (
@@ -382,6 +433,7 @@ export default function Admin() {
           ["users", "Users"],
           ["audit", "Security log"],
           ["debug", "Debug mode"],
+          ["email", "Email check"],
         ].map(([k, label]) => (
           <button key={k} role="tab" aria-selected={tab === k} onClick={() => setTab(k)} className={`chip border-2 ${tab === k ? "border-primary bg-primary/10 text-primary" : "border-line text-muted"}`}>
             {label}
@@ -392,6 +444,7 @@ export default function Admin() {
       {tab === "users" && <Users />}
       {tab === "audit" && <Audit />}
       {tab === "debug" && <Debug />}
+      {tab === "email" && <EmailCheck />}
     </div>
   );
 }
