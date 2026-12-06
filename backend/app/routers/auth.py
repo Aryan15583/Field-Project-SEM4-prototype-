@@ -221,6 +221,9 @@ def _send_email_code(db: Session, request: Request, user: User, resend: bool = F
             )
         except mailer.MailError:
             user.email_code_hash = user.email_code_expires_at = user.email_code_sent_at = None
+            # Nothing was sent, so this try must not count towards the hourly cap - otherwise a few retries while the mail
+            # service is down would lock the learner out of codes for an hour even after it recovers.
+            user.email_code_window_count = max(0, user.email_code_window_count - 1)
             db.commit()
             raise HTTPException(503, "We couldn't send the email right now. Please try again in a minute.")
         audit(db, request, "email_code_sent", user.id)

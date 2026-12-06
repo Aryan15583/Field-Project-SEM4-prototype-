@@ -214,3 +214,15 @@ def test_asking_for_a_new_code_replaces_the_old_one(client, outbox):
     if old != new:
         assert client.post("/api/auth/2fa/email/enable", json={"code": old}).status_code == 400
     assert client.post("/api/auth/2fa/email/enable", json={"code": new}).status_code == 200
+
+
+def test_failed_sends_do_not_use_up_the_hourly_cap(client, monkeypatch):
+    # while the mail service is down every try fails; none of them may count towards the 6-per-hour limit
+    _login(client)
+    monkeypatch.setattr(mailer, "send", lambda *a, **k: (_ for _ in ()).throw(mailer.MailError("could not send email", "Brevo refused it")))
+    for _ in range(10):
+        assert client.post("/api/auth/2fa/email/send", json={"resend": True}).status_code == 503  # never 429
+    sent = []
+    monkeypatch.setattr(mailer, "send", lambda to, subject, text, html=None: sent.append(to))
+    assert client.post("/api/auth/2fa/email/send", json={"resend": True}).status_code == 200  # the service is back: a code goes out at once
+    assert len(sent) == 1
