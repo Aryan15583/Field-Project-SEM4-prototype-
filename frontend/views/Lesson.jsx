@@ -1,5 +1,6 @@
 "use client";
 
+import { ListenBar } from "@/components/Listen";
 import { AnimatePresence, motion } from "motion/react";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -214,6 +215,7 @@ export default function Lesson({ id }) {
   const { user, reload } = useAuth();
   const [session, setSession] = useState(null); // { attempt_id, lesson, exercises, hearts }
   const [phase, setPhase] = useState("loading"); // loading | intro | play | done | error
+  const [reading, setReading] = useState(false); // the intro is being read aloud (Codi looks happy)
   const [queue, setQueue] = useState([]);
   const [round, setRound] = useState(0); // bumps on every new card so re-queued items animate in again
   const [solved, setSolved] = useState(0);
@@ -413,9 +415,10 @@ export default function Lesson({ id }) {
               <p className="label mb-2">
                 {session.lesson.course_title} · {session.lesson.project ? "Project - 3 steps" : "New concept"}
               </p>
-              <h1 className="mb-6 text-3xl font-black">{session.lesson.title}</h1>
+              <h1 className="mb-4 text-3xl font-black">{session.lesson.title}</h1>
+              <ListenBar text={session.lesson.intro} onSpeakingChange={setReading} />
               <div className="flex items-start gap-4">
-                <Mascot size={96} mood="wave" className="hidden shrink-0 sm:block" />
+                <Mascot size={96} mood={reading ? "happy" : "wave"} className="hidden shrink-0 sm:block" />
                 <pre className="code flex-1">{session.lesson.intro}</pre>
               </div>
             </motion.div>

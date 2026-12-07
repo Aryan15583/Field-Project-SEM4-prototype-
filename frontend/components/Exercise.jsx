@@ -1,5 +1,6 @@
 "use client";
 
+import { SpeakButton } from "./Listen";
 import { LayoutGroup, motion } from "motion/react";
 import { useEffect, useRef } from "react";
 import { sfx } from "@/lib/feedback";
@@ -26,7 +27,10 @@ export default function Exercise({ exercise, value, onChange, result }) {
   return (
     <div>
       <p className="label mb-2">{TITLES[exercise.kind]}</p>
-      <h2 className="mb-5 text-xl font-extrabold leading-snug sm:mb-6 sm:text-[1.75rem]">{exercise.prompt}</h2>
+      <div className="mb-5 flex items-start gap-3 sm:mb-6">
+        <h2 className="min-w-0 flex-1 text-xl font-extrabold leading-snug sm:text-[1.75rem]">{exercise.prompt}</h2>
+        <SpeakButton key={exercise.id} prompt={exercise.prompt} options={exercise.kind === "mcq" ? exercise.data.options : null} />
+      </div>
       {exercise.kind === "mcq" && <Mcq exercise={exercise} value={value} onChange={onChange} locked={locked} result={result} />}
       {exercise.kind === "fill" && <Fill exercise={exercise} value={value} onChange={onChange} locked={locked} result={result} />}
       {exercise.kind === "order" && <Order exercise={exercise} value={value} onChange={onChange} locked={locked} result={result} />}
