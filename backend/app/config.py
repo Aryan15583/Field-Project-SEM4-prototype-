@@ -84,6 +84,10 @@ class Settings(BaseSettings):
     # Alternative to SMTP: send through Brevo's HTTPS API (needed on hosts that block SMTP ports, such as Render's
     # free plan). Create a key at brevo.com -> SMTP & API -> API keys, and verify the sender address there.
     # The sender is MAIL_FROM (falls back to SMTP_FROM), e.g. "Codeingo <you@gmail.com>".
+    # Send sign-in emails through a Gmail account connected from the Admin panel (Gmail API over HTTPS: no domain needed,
+    # delivered by Google itself). Set GMAIL_API_ENABLED=true, then Admin -> Email check -> Connect Gmail. See deploy/GMAIL.md.
+    gmail_api_enabled: bool = False
+    gmail_redirect_uri: str = ""  # default: PUBLIC_URL + /api/admin/gmail/callback (add it to the Google OAuth client)
     brevo_api_key: str = ""
     mail_from: str = ""
 
@@ -115,7 +119,11 @@ class Settings(BaseSettings):
 
     @property
     def email_configured(self) -> bool:
-        return bool(self.smtp_host or self.brevo_api_key)
+        return bool(self.smtp_host or self.brevo_api_key or self.gmail_api_enabled)
+
+    @property
+    def gmail_callback_url(self) -> str:
+        return self.gmail_redirect_uri or f"{self.public_url.rstrip('/')}/api/admin/gmail/callback"
 
     @property
     def fernet(self) -> Fernet:
@@ -137,11 +145,13 @@ class Settings(BaseSettings):
             problems.append("COOKIE_SECURE must be true in production")
         if not self.public_url.startswith("https://"):
             problems.append("PUBLIC_URL must use https:// in production")
-        if self.brevo_api_key:
+        if self.gmail_api_enabled:
+            pass  # the sender account is connected from the Admin panel
+        elif self.brevo_api_key:
             if not (self.mail_from or self.smtp_from):
                 problems.append("MAIL_FROM is required with BREVO_API_KEY")
         elif not self.smtp_host or not (self.smtp_from or self.smtp_username):
-            problems.append("BREVO_API_KEY + MAIL_FROM, or SMTP_HOST + SMTP_FROM (or SMTP_USERNAME), are required to email sign-in codes")
+            problems.append("GMAIL_API_ENABLED=true, or BREVO_API_KEY + MAIL_FROM, or SMTP_HOST + SMTP_FROM (or SMTP_USERNAME), are required to email sign-in codes")
         if self.mail_outbox_file:
             problems.append("MAIL_OUTBOX_FILE is for development and tests only")
         if self.smtp_security not in ("starttls", "ssl"):

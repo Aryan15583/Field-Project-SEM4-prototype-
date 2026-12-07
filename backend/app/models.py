@@ -402,3 +402,16 @@ class AppMeta(Base):
 
     key: Mapped[str] = mapped_column(String(64), primary_key=True)
     value: Mapped[str] = mapped_column(String(128), default="")
+
+
+class GmailSender(Base):
+    """The Gmail account the server sends sign-in emails from (one row). Only the refresh token is kept, encrypted;
+    it can send mail and nothing else (scope gmail.send). Connected and removed from the Admin panel."""
+
+    __tablename__ = "gmail_sender"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    email: Mapped[str] = mapped_column(String(254))
+    refresh_token_enc: Mapped[str] = mapped_column(Text)
+    connected_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    connected_by: Mapped[int | None] = mapped_column(Integer)

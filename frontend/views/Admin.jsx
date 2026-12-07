@@ -371,6 +371,118 @@ function Debug() {
   );
 }
 
+const GMAIL_MESSAGES = {
+  connected: ["ok", "Gmail is connected. Press the test button below to send yourself an email."],
+  cancelled: ["bad", "You cancelled on Google's page, so nothing was connected. Press Connect Gmail to try again."],
+  failed: ["bad", "Google's answer could not be used. The usual reasons: the Gmail API is not enabled in Google Cloud, the redirect address below is not listed in your Google OAuth client, or you did not tick the permission to send email. Fix that and try again."],
+};
+
+function GmailSender() {
+  const [st, setSt] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [result, setResult] = useState(null);
+  useEffect(() => {
+    api("/api/admin/gmail/status")
+      .then(setSt)
+      .catch((e) => setError(/not found/i.test(e.message) ? "The server doesn't have this yet - wait until the API has finished redeploying on Render, then reload." : e.message));
+    const r = new URLSearchParams(window.location.search).get("gmail"); // set by the server when Google sends you back here
+    if (r && GMAIL_MESSAGES[r]) {
+      setResult(GMAIL_MESSAGES[r]);
+      window.history.replaceState(null, "", window.location.pathname);
+    }
+  }, []);
+  const connect = async () => {
+    setBusy(true);
+    setError("");
+    try {
+      const { url } = await api("/api/admin/gmail/connect", { method: "POST" });
+      window.location.href = url; // off to Google's consent page; it sends you back to this page
+    } catch (e) {
+      setError(e.message);
+      setBusy(false);
+    }
+  };
+  const disconnect = async () => {
+    if (!window.confirm("Disconnect Gmail? Sign-in emails will stop until you connect again.")) return;
+    setBusy(true);
+    setError("");
+    try {
+      await api("/api/admin/gmail/disconnect", { method: "POST" });
+      setSt(await api("/api/admin/gmail/status"));
+      setResult(null);
+    } catch (e) {
+      setError(e.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <section className="tint-red card card-accent space-y-3 p-5">
+      <h2 className="flex items-center gap-3 font-extrabold">
+        Send codes through Gmail <span className="chip bg-primary/10 text-primary">Owner only</span>
+      </h2>
+      <p className="text-sm font-semibold text-muted">
+        Mail services cannot send &quot;from&quot; a Gmail address, so those emails never arrive. This connects a Gmail account and sends
+        through Google itself. The permission can <b>only send</b> email - it cannot read the inbox.
+      </p>
+      {result && (
+        <p className={`rounded-2xl border-2 p-3 text-sm font-semibold ${result[0] === "ok" ? "border-ok bg-ok/10" : "border-bad bg-bad/10"}`} role="status">
+          {result[1]}
+        </p>
+      )}
+      {st && !st.enabled && (
+        <p className="rounded-2xl border-2 border-line p-3 text-sm font-semibold">
+          Switched off. In Render (the API service) add the variable <code className="font-mono">GMAIL_API_ENABLED</code> = <code className="font-mono">true</code>, wait for
+          it to redeploy, then reload this page.
+        </p>
+      )}
+      {st && st.enabled && st.connected && (
+        <div className="space-y-2">
+          <p className="text-sm font-semibold">
+            Connected: codes are sent as <b>{st.email}</b>
+            {st.connected_at ? ` (since ${new Date(st.connected_at).toLocaleDateString()})` : ""}.
+          </p>
+          {st.owner && (
+            <button type="button" className="btn-ghost" onClick={disconnect} disabled={busy}>
+              Disconnect Gmail
+            </button>
+          )}
+        </div>
+      )}
+      {st && st.enabled && !st.connected && (
+        <div className="space-y-2">
+          <p className="text-sm font-semibold">Not connected yet.</p>
+          {st.owner ? (
+            <button type="button" className="btn-primary" onClick={connect} disabled={busy || !st.configured}>
+              {busy ? "Opening Google…" : "Connect Gmail"}
+            </button>
+          ) : (
+            <p className="text-sm text-muted">Only the site owner (the account listed in ADMIN_EMAILS) can connect it.</p>
+          )}
+          {!st.configured && <p className="text-sm text-muted">Google sign-in settings (GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET) are missing on the server.</p>}
+        </div>
+      )}
+      {st && (
+        <details className="rounded-2xl border-2 border-line bg-surface px-4 py-3 text-sm">
+          <summary className="cursor-pointer font-extrabold text-primary">One-time Google Cloud setup (needed before Connect works)</summary>
+          <ol className="mt-2 list-decimal space-y-1.5 pl-5 font-semibold">
+            <li>Google Cloud Console → APIs &amp; Services → Library → <b>Gmail API</b> → Enable.</li>
+            <li>
+              APIs &amp; Services → Credentials → your OAuth client → <b>Authorized redirect URIs</b> → add this exact address:
+              <code className="mt-1 block break-all rounded-lg bg-bg p-2 font-mono text-xs">{st.redirect_uri}</code>
+            </li>
+            <li>Google Auth Platform → <b>Data access</b> → Add or remove scopes → add <b>Gmail API …/auth/gmail.send</b>.</li>
+            <li>Google Auth Platform → <b>Audience</b> → <b>Publish app</b> (otherwise Google forgets the connection after 7 days).</li>
+            <li>Then press Connect Gmail. Google may warn the app is &quot;unverified&quot;: press Advanced → Continue, and allow &quot;Send email on your behalf&quot;.</li>
+          </ol>
+        </details>
+      )}
+      <ErrorNote>{error}</ErrorNote>
+    </section>
+  );
+}
+
 function EmailCheck() {
   const [busy, setBusy] = useState(false);
   const [res, setRes] = useState(null);
@@ -424,6 +536,9 @@ function EmailCheck() {
 
 export default function Admin() {
   const [tab, setTab] = useState("content");
+  useEffect(() => {
+    if (new URLSearchParams(window.location.search).has("gmail")) setTab("email"); // back from Google's consent page
+  }, []);
   return (
     <div className="tint-red">
       <PageTitle icon="shield" title="Admin" subtitle="Content, users and the security log." />
@@ -444,7 +559,12 @@ export default function Admin() {
       {tab === "users" && <Users />}
       {tab === "audit" && <Audit />}
       {tab === "debug" && <Debug />}
-      {tab === "email" && <EmailCheck />}
+      {tab === "email" && (
+        <div className="space-y-5">
+          <GmailSender />
+          <EmailCheck />
+        </div>
+      )}
     </div>
   );
 }

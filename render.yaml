@@ -40,6 +40,8 @@ services:
         sync: false
       - key: PROXY_SECRET # random 32+ characters; the SAME value must be set on the website host (Vercel). Stops forged client IPs - see deploy/PROXY_SECRET.md
         sync: false
+      - key: GMAIL_API_ENABLED # true = send sign-in emails through a Gmail account connected in Admin -> Email check (deploy/GMAIL.md)
+        value: "true"
       - key: BREVO_API_KEY # sends the codes over HTTPS (Render's free plan blocks SMTP) - see deploy/EMAIL.md
         sync: false
       - key: MAIL_FROM # Codeingo <you@gmail.com> - the sender address verified in Brevo

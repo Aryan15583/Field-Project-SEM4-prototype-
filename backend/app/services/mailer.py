@@ -9,6 +9,7 @@ from email.utils import make_msgid, parseaddr
 import httpx
 
 from ..config import get_settings
+from . import gmail_sender
 
 log = logging.getLogger("codeingo.mail")
 
@@ -24,15 +25,27 @@ class MailError(Exception):
 def send(to: str, subject: str, text: str, html: str | None = None, headers: dict[str, str] | None = None) -> str | None:
     """Sends one email. Returns a short note about how the provider accepted it (Brevo: the message id), or None."""
     s = get_settings()
-    if not s.email_configured:
+    use_gmail = s.gmail_api_enabled and gmail_sender.connected()
+    if not (s.smtp_host or s.brevo_api_key or use_gmail):
         if s.is_production:
-            raise MailError("email is not configured", "Neither BREVO_API_KEY nor SMTP_HOST is set on the server.")
+            raise MailError(
+                "email is not configured",
+                "Gmail sending is on but no Gmail account is connected yet (Admin -> Email check -> Connect Gmail)."
+                if s.gmail_api_enabled else "Neither GMAIL_API_ENABLED, BREVO_API_KEY nor SMTP_HOST is set on the server.",
+            )
         # Development only: no mail server, so show the message in the API console instead.
         log.warning("EMAIL (dev, not sent) to=%s subject=%r\n%s", to, subject, text)
         if s.mail_outbox_file:
             with open(s.mail_outbox_file, "a", encoding="utf-8") as f:
                 f.write(json.dumps({"to": to, "subject": subject, "text": text}) + "\n")
         return
+
+    if use_gmail:  # delivered by Google itself: works for @gmail.com senders, which mail services cannot send as
+        try:
+            return gmail_sender.send(to, subject, text, html, headers)
+        except gmail_sender.GmailError as exc:
+            log.error("sending email via Gmail failed: %s", exc.detail)
+            raise MailError("could not send email", exc.detail) from exc
 
     if s.brevo_api_key:
         return _send_brevo(to, subject, text, html, headers)

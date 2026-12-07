@@ -13,7 +13,7 @@ from ..models import AuditLog, Course, Exercise, Lesson, Unit, User
 from ..security import mfa, tokens
 from ..security.deps import audit, is_owner, require_admin
 from ..security.ratelimit import limit
-from ..services import catalog, grading, mailer
+from ..services import catalog, gmail_sender, grading, mailer
 
 router = APIRouter(prefix="/api/admin", tags=["admin"])
 
@@ -31,6 +31,8 @@ def _mail_hint(detail: str) -> str:
     d = detail.lower()
     if "unrecognised ip" in d or "unrecognized ip" in d or "authorised ip" in d or "authorized ip" in d:
         return "Brevo is blocking requests from this server's IP address. In Brevo: Security -> Authorised IPs -> turn the restriction off (or add this server's outbound IPs)."
+    if "enable the gmail api" in d or "no gmail account is connected" in d or "invalid_grant" in d:
+        return "Open Admin -> Email check and use 'Connect Gmail' (and make sure the Gmail API is enabled in Google Cloud)."
     if "http 401" in d or "key not found" in d or "invalid" in d and "key" in d:
         return "Brevo rejected the API key. Create a new v3 API key (it starts with xkeysib-) and put it in BREVO_API_KEY."
     if "sender" in d:
@@ -49,8 +51,12 @@ def send_test_email(request: Request, admin: Admin, db: DB):
     """Sends a test email to the ADMIN'S OWN address and reports exactly what the mail provider answered - the quickest
     way to see why codes are not arriving. Never sends anywhere else, so it cannot be used to mail other people."""
     s = get_settings()
-    mode = "brevo" if s.brevo_api_key else "smtp" if s.smtp_host else "not configured"
-    sender = (s.mail_from or s.smtp_from or s.smtp_username) if mode != "not configured" else ""
+    gmail = gmail_sender.status() if s.gmail_api_enabled else {"connected": False}
+    if gmail["connected"]:
+        mode, sender = "gmail", gmail["email"]
+    else:
+        mode = "brevo" if s.brevo_api_key else "smtp" if s.smtp_host else "not configured"
+        sender = (s.mail_from or s.smtp_from or s.smtp_username) if mode != "not configured" else ""
     try:
         note = mailer.send(
             admin.email,
@@ -63,7 +69,8 @@ def send_test_email(request: Request, admin: Admin, db: DB):
     audit(db, request, "admin_test_email_ok" if result["ok"] else "admin_test_email_failed", user_id=admin.id)
     db.commit()
     return {**result, "to": admin.email, "provider": mode, "from": sender, "hint": "" if result["ok"] else _mail_hint(result["detail"]),
-            "next": "Brevo says it accepted the message. If it is not in your inbox, check Spam/Promotions, and Brevo -> Transactional -> Logs for its delivery status." if result["ok"] and mode == "brevo" else ""}
+            "next": ("Brevo says it accepted the message. If it is not in your inbox, check Spam/Promotions, and Brevo -> Transactional -> Logs for its delivery status." if mode == "brevo"
+                     else "Gmail sent it. Look in your inbox (and Spam). Messages sent as your own address to your own address can land in Sent/All Mail - try a different recipient too." if mode == "gmail" else "") if result["ok"] else ""}
 
 
 @router.post("/debug")
