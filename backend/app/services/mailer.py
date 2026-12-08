@@ -1,6 +1,7 @@
 """Outgoing email over SMTP (TLS required). Used for sign-in codes and streak reminders."""
 import json
 import logging
+from html import escape
 import smtplib
 import ssl
 from email.message import EmailMessage
@@ -12,6 +13,19 @@ from ..config import get_settings
 from . import gmail_sender
 
 log = logging.getLogger("codeingo.mail")
+
+
+def brand_html() -> str:
+    """The app's logo and name, for the top of every email. The logo is the app icon served by the website itself, so it
+    always matches the app. (The round picture Gmail shows NEXT to a message is the sending Google account's own profile
+    photo - that one is set in that Google account, not in the email.)"""
+    s = get_settings()
+    logo = f"{s.public_url.rstrip('/')}/icons/icon-192.png?v=3"
+    return (
+        f'<img src="{escape(logo)}" width="44" height="44" alt="{escape(s.app_name)}" '
+        'style="display:inline-block;vertical-align:middle;border:0;border-radius:12px">'
+        f'<span style="display:inline-block;vertical-align:middle;margin-left:10px;font-size:22px;font-weight:800;color:#1d4ed8">{escape(s.app_name)}</span>'
+    )
 
 
 class MailError(Exception):

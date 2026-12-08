@@ -82,6 +82,7 @@ def _message(user: User) -> tuple[str, str, str, dict[str, str]]:
         f"Don't want these reminders? Turn them off: {unsub_page}\n"
     )
     html = (
+        f"<p>{mailer.brand_html()}</p>"
         f"<p>Hi {escape(user.name)},</p>"
         f"<p>You're on a <strong>{days}-day</strong> coding streak - one short lesson today keeps it alive.</p>"
         f'<p><a href="{escape(base)}/learn">Keep my streak going</a></p>'

@@ -226,3 +226,12 @@ def test_failed_sends_do_not_use_up_the_hourly_cap(client, monkeypatch):
     monkeypatch.setattr(mailer, "send", lambda to, subject, text, html=None: sent.append(to))
     assert client.post("/api/auth/2fa/email/send", json={"resend": True}).status_code == 200  # the service is back: a code goes out at once
     assert len(sent) == 1
+
+
+def test_emails_show_the_app_logo_and_name():
+    from app.routers.auth import _code_email_html
+    from app.config import get_settings
+
+    html = _code_email_html("Codeingo", "123456", 10)
+    logo = f"{get_settings().public_url.rstrip('/')}/icons/icon-192.png?v=3"
+    assert f'src="{logo}"' in html and ">Codeingo</span>" in html and "123456" in html
