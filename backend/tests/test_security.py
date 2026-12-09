@@ -199,3 +199,14 @@ def test_client_ip_without_secret_keeps_old_behaviour():
     from app.security.ratelimit import client_ip
 
     assert client_ip(_request({"x-forwarded-for": "6.6.6.6"}, peer="1.2.3.4")) == "1.2.3.4"
+
+
+def test_admin_emails_accepts_json_or_plain_commas(monkeypatch):
+    # a format slip in the hosting dashboard must not stop the server from starting
+    from app.config import Settings
+
+    for raw in ('["a@x.com","B@y.com"]', "a@x.com, B@y.com", " a@x.com ; b@y.com ", '["a@x.com", b@y.com]'):
+        monkeypatch.setenv("ADMIN_EMAILS", raw)
+        assert Settings().admin_emails == ["a@x.com", "b@y.com"], raw
+    monkeypatch.setenv("ADMIN_EMAILS", "")
+    assert Settings().admin_emails == []

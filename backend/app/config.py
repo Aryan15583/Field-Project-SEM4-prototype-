@@ -4,11 +4,13 @@ Production refuses to start with insecure settings - see `validate_for_productio
 """
 import base64
 import hashlib
+import json
 from functools import lru_cache
+from typing import Annotated
 
 from cryptography.fernet import Fernet
-from pydantic import Field
-from pydantic_settings import BaseSettings, SettingsConfigDict
+from pydantic import Field, field_validator
+from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 
 class Settings(BaseSettings):
@@ -41,8 +43,26 @@ class Settings(BaseSettings):
     google_client_secret: str = ""
     google_redirect_uri: str = "http://localhost:3000/api/auth/google/callback"
     # Optionally restrict sign-in to Google Workspace domains, e.g. ["myschool.edu"]
-    allowed_email_domains: list[str] = []
-    admin_emails: list[str] = []
+    # Lists accept either JSON (["a@x.com","b@y.com"]) or plain commas (a@x.com, b@y.com) - a format slip in the
+    # Render dashboard must not stop the server from starting.
+    allowed_email_domains: Annotated[list[str], NoDecode] = []
+    admin_emails: Annotated[list[str], NoDecode] = []
+
+    @field_validator("allowed_email_domains", "admin_emails", mode="before")
+    @classmethod
+    def _flexible_list(cls, v):
+        if isinstance(v, str):
+            text = v.strip()
+            if text.startswith("["):
+                try:
+                    v = json.loads(text)
+                except ValueError:
+                    v = text.strip("[]").split(",")
+            else:
+                v = text.replace(";", ",").split(",")
+        if isinstance(v, (list, tuple)):
+            return [str(x).strip().strip("\"'").strip().lower() for x in v if str(x).strip().strip("\"'").strip()]
+        return v
 
     # --- local development only: password-less login, still followed by 2FA ---
     dev_login_enabled: bool = False
