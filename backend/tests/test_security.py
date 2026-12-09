@@ -208,5 +208,7 @@ def test_admin_emails_accepts_json_or_plain_commas(monkeypatch):
     for raw in ('["a@x.com","B@y.com"]', "a@x.com, B@y.com", " a@x.com ; b@y.com ", '["a@x.com", b@y.com]'):
         monkeypatch.setenv("ADMIN_EMAILS", raw)
         assert Settings().admin_emails == ["a@x.com", "b@y.com"], raw
+    monkeypatch.setenv("ADMIN_EMAILS", "aryan@gmail.com, codeingo.app@gmail .com")  # a stray space inside an address
+    assert Settings().admin_emails == ["aryan@gmail.com", "codeingo.app@gmail.com"]
     monkeypatch.setenv("ADMIN_EMAILS", "")
     assert Settings().admin_emails == []

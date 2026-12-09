@@ -61,7 +61,9 @@ class Settings(BaseSettings):
             else:
                 v = text.replace(";", ",").split(",")
         if isinstance(v, (list, tuple)):
-            return [str(x).strip().strip("\"'").strip().lower() for x in v if str(x).strip().strip("\"'").strip()]
+            # no address or domain contains a space, so "codeingo.app@gmail .com" means codeingo.app@gmail.com
+            cleaned = ("".join(str(x).split()).strip("\"'").lower() for x in v)
+            return [x for x in cleaned if x]
         return v
 
     # --- local development only: password-less login, still followed by 2FA ---
