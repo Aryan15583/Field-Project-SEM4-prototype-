@@ -20,7 +20,7 @@ const NAV = [
 
 const DESKTOP_PILL = { type: "spring", stiffness: 500, damping: 38 };
 // phones: a slower, softer glide between tabs
-const MOBILE_PILL = { type: "tween", duration: 0.85, ease: [0.22, 1, 0.36, 1] };
+const MOBILE_PILL = { type: "tween", duration: 1.4, ease: [0.22, 1, 0.36, 1] };
 
 function NavLink({ to, tint = "", className, children, pill, pillClass = "border-2 border-primary/50 bg-primary/10", pillTransition = DESKTOP_PILL, innerClass = "flex items-center gap-4" }) {
   const pathname = usePathname();
@@ -130,7 +130,7 @@ export default function AppShell({ children }) {
               pillTransition={MOBILE_PILL}
               innerClass="flex min-w-0 max-w-full flex-col items-center gap-0.5"
               className={({ isActive }) =>
-                `flex min-h-[3.25rem] min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-2xl px-0.5 text-[0.6875rem] font-extrabold leading-none transition-colors duration-700 ease-out ${
+                `flex min-h-[3.25rem] min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-2xl px-0.5 text-[0.6875rem] font-extrabold leading-none transition-colors duration-1000 ease-out ${
                   isActive ? "text-primary" : "text-muted active:bg-surface"
                 }`
               }

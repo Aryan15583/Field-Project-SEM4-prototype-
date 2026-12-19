@@ -12,9 +12,9 @@ export default function Template({ children }) {
   const slow = isSmallScreen();
   return (
     <motion.div
-      initial={{ opacity: 0, y: 36 }}
+      initial={{ opacity: 0, y: 56 }}
       animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: slow ? 1.2 : 0.7, ease: PREMIUM_EASE }}
+      transition={{ duration: slow ? 2 : 0.7, ease: PREMIUM_EASE }}
     >
       {children}
     </motion.div>
