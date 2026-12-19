@@ -18,16 +18,20 @@ const NAV = [
   { to: "/profile", label: "Profile", icon: "user", tint: "tint-sky" },
 ];
 
-function NavLink({ to, tint = "", className, children, pill }) {
+const DESKTOP_PILL = { type: "spring", stiffness: 500, damping: 38 };
+// phones: a slower, softer glide between tabs
+const MOBILE_PILL = { type: "spring", stiffness: 140, damping: 22, mass: 1.1 };
+
+function NavLink({ to, tint = "", className, children, pill, pillClass = "border-2 border-primary/50 bg-primary/10", pillTransition = DESKTOP_PILL, innerClass = "flex items-center gap-4" }) {
   const pathname = usePathname();
   const isActive = pathname === to || pathname.startsWith(`${to}/`);
   return (
     <Link href={to} className={`relative ${tint} ${className({ isActive })}`} aria-current={isActive ? "page" : undefined}>
       {isActive && pill && (
         // one highlight that glides between items (shared layout animation, transform-only)
-        <motion.span layoutId={pill} className="absolute inset-0 rounded-2xl border-2 border-primary/50 bg-primary/10" transition={{ type: "spring", stiffness: 500, damping: 38 }} />
+        <motion.span layoutId={pill} className={`absolute inset-0 rounded-2xl ${pillClass}`} transition={pillTransition} />
       )}
-      {pill ? <span className="relative flex items-center gap-4">{children}</span> : children}
+      {pill ? <span className={`relative ${innerClass}`}>{children}</span> : children}
     </Link>
   );
 }
@@ -121,9 +125,13 @@ export default function AppShell({ children }) {
               key={n.to}
               to={n.to}
               tint={n.tint}
+              pill="mobile-nav-pill"
+              pillClass="bg-primary/10"
+              pillTransition={MOBILE_PILL}
+              innerClass="flex min-w-0 max-w-full flex-col items-center gap-0.5"
               className={({ isActive }) =>
-                `flex min-h-[3.25rem] min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-2xl px-0.5 text-[0.6875rem] font-extrabold leading-none transition-colors ${
-                  isActive ? "bg-primary/10 text-primary" : "text-muted active:bg-surface"
+                `flex min-h-[3.25rem] min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-2xl px-0.5 text-[0.6875rem] font-extrabold leading-none transition-colors duration-500 ease-out ${
+                  isActive ? "text-primary" : "text-muted active:bg-surface"
                 }`
               }
             >
