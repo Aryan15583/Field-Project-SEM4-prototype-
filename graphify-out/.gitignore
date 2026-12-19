@@ -1,0 +1,7 @@
+# graphify: commit only the shared graph and report; keep caches and machine-specific state local
+*
+!.gitignore
+!graph.json
+!graph.html
+!GRAPH_REPORT.md
+!.graphify_labels.json
