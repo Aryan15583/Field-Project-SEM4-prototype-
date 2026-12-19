@@ -615,6 +615,7 @@ export default function Learn() {
               id="learn-side-panel"
               role="dialog"
               aria-label="Side panel"
+              data-lenis-prevent
               className="fixed inset-y-0 right-0 z-50 w-[min(22rem,90vw)] touch-pan-y overflow-y-auto overscroll-contain border-l-2 border-line bg-bg p-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-[max(1rem,env(safe-area-inset-top))] shadow-2xl [scrollbar-width:thin]"
               drag="x"
               dragConstraints={{ left: 0, right: 0 }}

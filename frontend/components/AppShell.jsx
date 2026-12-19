@@ -5,6 +5,8 @@ import { motion } from "motion/react";
 import { usePathname } from "next/navigation";
 import { useAuth } from "@/lib/auth";
 import { usePwa } from "@/lib/pwa";
+import { pace } from "@/lib/motionPace";
+import SmoothScroll from "./SmoothScroll";
 import { Icon, Logo, StatPill, ThemeToggle } from "./ui";
 
 // each section has its own colour (a .tint-* class re-colours "primary" inside it - see globals.css)
@@ -117,6 +119,8 @@ export default function AppShell({ children }) {
         </div>
       </main>
 
+      <SmoothScroll />
+
       {/* mobile bottom nav: five tabs + profile, big tap targets, clear of the phone's home indicator */}
       <nav className="fixed inset-x-0 bottom-0 z-30 border-t-2 border-line bg-bg/95 pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden" aria-label="Main">
         <div className="mx-auto flex max-w-xl items-stretch justify-around gap-0.5 px-1.5 py-1.5">
@@ -127,7 +131,7 @@ export default function AppShell({ children }) {
               tint={n.tint}
               pill="mobile-nav-pill"
               pillClass="bg-primary/10"
-              pillTransition={MOBILE_PILL}
+              pillTransition={{ ...MOBILE_PILL, duration: pace(MOBILE_PILL.duration) }}
               innerClass="flex min-w-0 max-w-full flex-col items-center gap-0.5"
               className={({ isActive }) =>
                 `flex min-h-[3.25rem] min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-2xl px-0.5 text-[0.6875rem] font-extrabold leading-none transition-colors duration-1000 ease-out ${

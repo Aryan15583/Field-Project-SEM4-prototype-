@@ -1,5 +1,6 @@
 "use client";
 
+import { pace } from "@/lib/motionPace";
 import { motion, useReducedMotion, useScroll, useSpring, useTransform } from "motion/react";
 import { Fragment } from "react";
 
@@ -18,7 +19,7 @@ export default function Reveal({ children, y = 56, delay = 0, duration = 1.1, am
       initial={{ opacity: 0, y }}
       whileInView={{ opacity: 1, y: 0 }}
       viewport={{ once: true, amount, margin: "0px 0px -6% 0px" }}
-      transition={{ duration, delay, ease: PREMIUM_EASE }}
+      transition={{ duration: pace(duration), delay: pace(delay), ease: PREMIUM_EASE }}
     >
       {children}
     </motion.div>
@@ -34,7 +35,7 @@ export function Word({ children, delay = 0, duration = 1.1, className = "" }) {
         className={`inline-block ${className}`}
         initial={{ y: "115%" }}
         animate={{ y: 0 }}
-        transition={{ duration, delay, ease: PREMIUM_EASE }}
+        transition={{ duration: pace(duration), delay: pace(delay), ease: PREMIUM_EASE }}
       >
         {children}
       </motion.span>
