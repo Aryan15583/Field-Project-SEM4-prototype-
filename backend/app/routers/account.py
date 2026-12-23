@@ -12,6 +12,7 @@ from ..models import (
     AuditLog,
     Certificate,
     ContestEntry,
+    Feedback,
     Follow,
     Passkey,
     PracticeAttempt,
@@ -66,6 +67,7 @@ def export(user: CurrentUser, db: DB, response: Response):
         "certificates": [{"code": c.id, "course": c.course_title, "name": c.holder_name, "issued_at": _iso(c.issued_at)} for c in rows(Certificate)],
         "passkeys": [{"name": p.name, "created_at": _iso(p.created_at), "last_used_at": _iso(p.last_used_at)} for p in rows(Passkey)],
         "following": [f.followee_id for f in db.scalars(select(Follow).where(Follow.follower_id == user.id))],
+        "feedback": [{"category": f.category, "rating": f.rating, "message": f.message, "page": f.page, "status": f.status, "sent_at": _iso(f.created_at)} for f in rows(Feedback)],
     }
 
 
