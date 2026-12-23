@@ -1,14 +1,14 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { api } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { whenAwake } from "@/lib/serverWake";
 import { cancelled, passkeysSupported, signInWithPasskey } from "@/lib/webauthn";
 import Reveal, { Parallax, ScrollProgress, Word, Words } from "@/components/Reveal";
-import SmoothScroll from "@/components/SmoothScroll";
+import SmoothScroll, { scrollToElement } from "@/components/SmoothScroll";
 import { ErrorNote, Icon, Logo, Mascot, ThemeToggle } from "@/components/ui";
 
 const FEATURES = [
@@ -90,6 +90,25 @@ export default function Landing() {
     }
   };
 
+  // Clicking a course chip or a feature card glides back up to the sign-in box and points at the Google button.
+  const signInRef = useRef(null);
+  const googleRef = useRef(null);
+  const [nudge, setNudge] = useState(0);
+  const goToSignIn = () => {
+    scrollToElement(signInRef.current, {
+      onDone: () => {
+        setNudge(0); // clear first, so a repeated click restarts the pulse
+        requestAnimationFrame(() => setNudge(Date.now()));
+      },
+    });
+  };
+  useEffect(() => {
+    if (!nudge) return;
+    googleRef.current?.focus({ preventScroll: true }); // keyboard users land on the button too
+    const t = setTimeout(() => setNudge(0), 1600);
+    return () => clearTimeout(t);
+  }, [nudge]);
+
   return (
     <div className="min-h-screen text-ink">
       <SmoothScroll />
@@ -124,8 +143,9 @@ export default function Landing() {
           </Reveal>
 
           <Reveal y={48} delay={0.6} className="mx-auto mt-8 max-w-sm md:mx-0">
-          <div className="flex flex-col gap-3">
+          <div ref={signInRef} id="sign-in" className="flex flex-col gap-3 scroll-mt-24">
             <a
+              ref={googleRef}
               href="/api/auth/google/login"
               aria-disabled={config?.google === false}
               onClick={(e) => {
@@ -136,7 +156,7 @@ export default function Landing() {
                   .then(() => (window.location.href = "/api/auth/google/login"))
                   .catch(() => setError("The server isn't responding right now. Please try again in a minute."));
               }}
-              className="btn-primary w-full"
+              className={`btn-primary w-full ${nudge ? "ring-4 ring-primary/40 ring-offset-2 ring-offset-bg animate-[pulse-soft_0.45s_ease-in-out_3]" : ""}`}
             >
               <span className="grid h-7 w-7 place-items-center rounded-lg bg-white">
                 <GoogleG />
@@ -184,7 +204,14 @@ export default function Landing() {
         <div className="mx-auto flex max-w-6xl flex-wrap justify-center gap-3 px-4 py-6">
           {LANGS.map((l, i) => (
             <Reveal key={l} y={28} duration={0.9} delay={i * 0.06}>
-              <span className={`chip border-2 border-primary/30 bg-primary/10 text-primary transition-transform duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] hover:-translate-y-1 hover:scale-105 ${CHIP_TINTS[i % CHIP_TINTS.length]}`}>{l}</span>
+              <button
+                type="button"
+                onClick={goToSignIn}
+                aria-label={`Start ${l}: go to sign in`}
+                className={`chip cursor-pointer border-2 border-primary/30 bg-primary/10 text-primary transition-transform duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] hover:-translate-y-1 hover:scale-105 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/30 ${CHIP_TINTS[i % CHIP_TINTS.length]}`}
+              >
+                {l}
+              </button>
             </Reveal>
           ))}
         </div>
@@ -195,13 +222,17 @@ export default function Landing() {
           const f = { ...f0, title: f0.title.replace("{buddy}", buddy), text: f0.text.replace("{buddy}", buddy) };
           return (
           <Reveal key={f.title} y={64} duration={1.2} delay={(i % 4) * 0.14} className="h-full">
-          <div className={`card card-accent h-full p-6 transition-[transform,box-shadow] duration-700 ease-[cubic-bezier(0.22,1,0.36,1)] hover:-translate-y-2 hover:shadow-2xl ${CHIP_TINTS[(i * 2 + 1) % CHIP_TINTS.length]}`}>
+          <button
+            type="button"
+            onClick={goToSignIn}
+            className={`card card-accent block h-full w-full cursor-pointer p-6 text-left transition-[transform,box-shadow] duration-700 ease-[cubic-bezier(0.22,1,0.36,1)] hover:-translate-y-2 hover:shadow-2xl focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/30 ${CHIP_TINTS[(i * 2 + 1) % CHIP_TINTS.length]}`}
+          >
             <span className="mb-4 grid h-12 w-12 place-items-center rounded-2xl bg-primary/15 text-primary">
               <Icon name={f.icon} className="h-6 w-6" />
             </span>
             <h3 className="text-lg font-extrabold">{f.title}</h3>
             <p className="mt-1 text-sm text-muted">{f.text}</p>
-          </div>
+          </button>
           </Reveal>
           );
         })}
