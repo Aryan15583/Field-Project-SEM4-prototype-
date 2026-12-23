@@ -20,6 +20,9 @@ BADGES: dict[str, dict] = {
     "checkpoint": {"name": "Checkpoint", "icon": "🏁", "desc": "Pass a chapter test"},
     "jumper": {"name": "Fast Track", "icon": "🚀", "desc": "Pass a readiness test to jump ahead"},
     "practice": {"name": "Sharpened", "icon": "🧠", "desc": "Finish a practice session"},
+    "friend": {"name": "Friendly", "icon": "🤝", "desc": "Follow a friend"},
+    "contender": {"name": "Contender", "icon": "⏱️", "desc": "Finish a weekly contest"},
+    "podium": {"name": "Podium", "icon": "🥇", "desc": "Finish a weekly contest in the top 3"},
 }
 
 
@@ -27,11 +30,19 @@ def today() -> date:
     return datetime.now(timezone.utc).date()
 
 
+def debug_active(user: User) -> bool:
+    """Admin debug mode: unlimited hearts, everything unlocked, and nothing is saved (XP, streaks, progress)."""
+    return user.role == "admin" and bool(user.debug_mode)
+
+
 def refill_hearts(user: User) -> None:
     s = get_settings()
-    if user.hearts >= s.max_hearts:
+    if debug_active(user):
+        user.hearts = s.max_hearts
         user.hearts_updated_at = datetime.now(timezone.utc)
         return
+    if user.hearts >= s.max_hearts:
+        return  # (nothing to refill - and no needless database write; lose_heart() restarts the clock)
     elapsed = datetime.now(timezone.utc) - aware(user.hearts_updated_at)
     gained = int(elapsed.total_seconds() // (s.heart_refill_minutes * 60))
     if gained > 0:
@@ -40,6 +51,8 @@ def refill_hearts(user: User) -> None:
 
 
 def lose_heart(user: User) -> None:
+    if debug_active(user):
+        return
     refill_hearts(user)
     if user.hearts >= get_settings().max_hearts:
         user.hearts_updated_at = datetime.now(timezone.utc)
@@ -53,8 +66,8 @@ def current_streak(user: User) -> int:
 
 
 def award_xp(db: Session, user: User, amount: int, reason: str) -> None:
-    if amount <= 0:
-        return
+    if amount <= 0 or debug_active(user):
+        return  # (debug mode never changes real XP or streaks)
     db.add(XpEvent(user_id=user.id, amount=amount, reason=reason))
     user.xp_total += amount
     d = today()

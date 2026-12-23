@@ -2,7 +2,7 @@ from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
 from .models import Exercise, User
-from .services import code_runner, gamification, grading
+from .services import code_runner, gamification, grading, social
 
 
 class MeOut(BaseModel):
@@ -20,6 +20,9 @@ class MeOut(BaseModel):
     max_hearts: int
     badges: list[str]
     mfa_method: str
+    friend_code: str
+    reminder_emails: bool
+    debug: bool = False  # admin debug mode is on (the app shows infinite hearts / XP / streak)
 
 
 def me_out(db: Session, user: User) -> dict:
@@ -42,6 +45,9 @@ def me_out(db: Session, user: User) -> dict:
         max_hearts=get_settings().max_hearts,
         badges=[b.badge for b in user.badges],
         mfa_method=user.mfa_method,
+        friend_code=social.ensure_code(db, user),
+        reminder_emails=bool(user.reminder_emails),
+        debug=gamification.debug_active(user),
     ).model_dump()
 
 
@@ -51,6 +57,9 @@ def public_exercise(ex: Exercise) -> dict:
     if ex.kind == "order":
         # Stored in the correct order; only ever sent shuffled.
         data["lines"] = grading.shuffled_lines(ex)
+    if ex.kind == "mcq":
+        # a fresh order on every send; answers travel back as tokens, not positions (see grading.shuffled_options)
+        data["options"], data["option_tokens"] = grading.shuffled_options(ex)
     if ex.kind == "run" and data.get("language") in code_runner.SERVER_LANGS:
         data["server_runner"] = code_runner.configured()
     return {"id": ex.id, "kind": ex.kind, "prompt": ex.prompt, "code": ex.code, "data": data, "has_hint": bool(ex.hint)}

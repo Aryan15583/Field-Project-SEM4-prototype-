@@ -22,9 +22,27 @@ jobs:
       - name: Tests
         run: pytest -q
       - name: Static security analysis (bandit)
-        run: bandit -q -r app -ll
+        # The curriculum folder is lesson text that teaches SQL (strings like "INSERT INTO ..."), never executed against
+        # our database, so bandit's SQL-injection check (B608) is skipped there only - everything else is still scanned.
+        run: |
+          bandit -q -r app -ll --exclude app/curriculum
+          bandit -q -r app/curriculum -ll -s B608
       - name: Dependency vulnerabilities (pip-audit)
         run: pip-audit -r requirements.txt
+
+  runner:
+    # the Java / C / C++ code runner (runner/): compiles and runs real programs, so it needs gcc, g++ and a JDK
+    # (all preinstalled on ubuntu-latest). The root-only isolation tests skip themselves on the non-root CI user.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r runner/requirements.txt pytest httpx
+      - run: pytest runner -q
+      - name: Dependency vulnerabilities (pip-audit)
+        run: pip install pip-audit && pip-audit -r runner/requirements.txt
 
   frontend:
     runs-on: ubuntu-latest
@@ -62,3 +80,23 @@ jobs:
         working-directory: frontend
       - run: npm install -g playwright && npx playwright install --with-deps chromium
       - run: python backend/scripts/validate_curriculum.py
+
+  e2e:
+    # Real Chromium drives the production build against a real API (sign-up with the emailed code,
+    # lessons, friends, contests, admin, account deletion).
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - run: pip install -r backend/requirements.txt
+      - run: npm ci
+        working-directory: frontend
+      - run: npx playwright install --with-deps chromium
+        working-directory: frontend
+      - run: npm run e2e
+        working-directory: frontend

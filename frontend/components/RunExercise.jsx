@@ -6,8 +6,8 @@ import { api } from "@/lib/api";
 import { BROWSER_LANGS, preloadRunner, runInBrowser, SERVER_LANGS } from "@/lib/runners";
 import { Icon, usePasteGuard } from "./ui";
 
-const LANG_LABEL = { python: "Python", javascript: "JavaScript", sql: "SQL", html: "HTML/CSS", java: "Java", c: "C", cpp: "C++" };
-const FILE = { python: "main.py", javascript: "main.js", sql: "query.sql", html: "index.html", java: "Main.java", c: "main.c", cpp: "main.cpp" };
+const LANG_LABEL = { python: "Python", javascript: "JavaScript", typescript: "TypeScript", git: "Git", sql: "SQL", html: "HTML/CSS", java: "Java", c: "C", cpp: "C++" };
+const FILE = { python: "main.py", javascript: "main.js", typescript: "main.ts", git: "terminal", sql: "query.sql", html: "index.html", java: "Main.java", c: "main.c", cpp: "main.cpp" };
 
 /** Value shape for a run exercise: { code, run: null | { results, error } }. */
 export function runInitialValue(exercise) {
@@ -60,7 +60,7 @@ function Editor({ value, onChange, locked, language, border }) {
           <span className="ml-auto text-[0.6875rem] font-black uppercase tracking-wider text-muted">{LANG_LABEL[language]}</span>
         </div>
         <div className="flex bg-raised">
-          <div aria-hidden="true" className="select-none border-r-2 border-line px-3 py-4 text-right font-mono text-[0.9375rem] leading-relaxed text-muted/60">
+          <div aria-hidden="true" className="select-none border-r-2 border-line px-2 py-4 text-right font-mono text-base leading-relaxed text-muted/60 sm:px-3 sm:text-[0.9375rem]">
             {Array.from({ length: lines }, (_, i) => (
               <div key={i}>{i + 1}</div>
             ))}
@@ -80,7 +80,7 @@ function Editor({ value, onChange, locked, language, border }) {
             wrap="off"
             aria-label={`${LANG_LABEL[language]} code editor`}
             placeholder="Write your code here…"
-            className="block min-w-0 flex-1 resize-none overflow-x-auto bg-transparent px-4 py-4 font-mono text-[0.9375rem] leading-relaxed text-ink placeholder:text-muted focus:outline-none"
+            className="block min-w-0 flex-1 resize-none overflow-x-auto bg-transparent px-3 py-4 font-mono text-base leading-relaxed sm:px-4 sm:text-[0.9375rem] text-ink placeholder:text-muted focus:outline-none"
           />
         </div>
       </div>
@@ -123,8 +123,15 @@ function Console({ run, running }) {
                 {r.name || `Test ${i + 1}`}
               </p>
             ) : null}
-            <pre className="whitespace-pre-wrap break-words text-ink">{r.stdout || (r.stderr ? "" : "(no output)")}</pre>
-            {r.stderr && <pre className="whitespace-pre-wrap break-words text-bad">{r.stderr}</pre>}
+            {r.transcript !== undefined ? (
+              // git: the whole terminal session (only the check commands' output is graded)
+              <pre className="whitespace-pre-wrap break-words text-ink">{r.transcript || "(no output)"}</pre>
+            ) : (
+              <>
+                <pre className="whitespace-pre-wrap break-words text-ink">{r.stdout || (r.stderr ? "" : "(no output)")}</pre>
+                {r.stderr && <pre className="whitespace-pre-wrap break-words text-bad">{r.stderr}</pre>}
+              </>
+            )}
           </div>
         ))}
       </div>
@@ -173,7 +180,7 @@ export default function RunExercise({ exercise, value, onChange, locked, result 
     <div className="space-y-4">
       {setup && (
         <details className="rounded-2xl border-2 border-line bg-surface px-4 py-3 text-sm">
-          <summary className="cursor-pointer font-extrabold text-primary">Tables in this database</summary>
+          <summary className="cursor-pointer font-extrabold text-primary">{language === "git" ? "How the repository was set up" : "Tables in this database"}</summary>
           <pre className="mt-2 overflow-x-auto whitespace-pre font-mono text-xs text-ink">{setup}</pre>
         </details>
       )}

@@ -4,8 +4,8 @@ import { AnimatePresence, motion } from "motion/react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { ErrorNote, Icon, Mascot, ProgressBar } from "@/components/ui";
-import { api } from "@/lib/api";
+import { courseTint, ErrorNote, Icon, IconTile, Mascot, ProgressBar } from "@/components/ui";
+import { api, cached } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 
 const COURSE_KEY = "cg_course";
@@ -20,6 +20,8 @@ const SECTION_BLURB = {
 };
 
 /** Groups consecutive units by their section, keeping per-section lesson counts. */
+const UNIT_TINTS = ["", "tint-violet", "tint-pink", "tint-orange", "tint-teal", "tint-sky"];
+
 function groupSections(units) {
   const sections = [];
   for (const u of units) {
@@ -254,7 +256,7 @@ function LessonNode({
           }}
         >
           <Icon
-            name={locked ? "lock" : done ? "check" : "star"}
+            name={locked ? "lock" : done ? "check" : lesson.project ? "code" : "star"}
             className="h-9 w-9"
           />
         </button>
@@ -287,7 +289,9 @@ function LessonNode({
               >
                 {locked
                   ? "Complete all lessons above to unlock this!"
-                  : `Lesson ${number} of ${total}`}
+                  : lesson.project
+                    ? "Project · build something real in 3 steps"
+                    : `Lesson ${number} of ${total}`}
               </p>
               {locked ? (
                 <button className="btn-disabled w-full" disabled>
@@ -331,10 +335,19 @@ function PathSkeleton() {
 /* ---------------------------------------------------------------- page */
 export default function Learn() {
   const { user } = useAuth();
-  const [courses, setCourses] = useState(null);
+  // The side panel is a slide-out drawer: closed by default, opened from an edge tab, closed with the X, the
+  // backdrop or Escape.
+  const [railOpen, setRailOpen] = useState(false);
+  useEffect(() => {
+    if (!railOpen) return undefined;
+    const onKey = (e) => e.key === "Escape" && setRailOpen(false);
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [railOpen]);
+  const [courses, setCourses] = useState(() => cached("/api/courses"));
   const [slug, setSlug] = useState(null);
   const [path, setPath] = useState(null);
-  const [daily, setDaily] = useState(null);
+  const [daily, setDaily] = useState(() => cached("/api/daily"));
   const [practice, setPractice] = useState(null);
   const [open, setOpen] = useState(null);
   const [error, setError] = useState("");
@@ -364,6 +377,8 @@ export default function Learn() {
     api(`/api/practice/summary?course=${encodeURIComponent(slug)}`)
       .then((p) => alive && setPractice(p))
       .catch(() => {});
+    const known = cached(`/api/courses/${encodeURIComponent(slug)}`);
+    if (known) setPath(known); // show the last version right away, then refresh it
     api(`/api/courses/${encodeURIComponent(slug)}`)
       .then((p) => alive && setPath(p))
       .catch((e) =>
@@ -373,6 +388,30 @@ export default function Learn() {
       alive = false;
     };
   }, [slug]);
+
+  // The course you are on is loaded first (above). Once it is on screen, the other courses are fetched quietly one by
+  // one in idle time, so switching later is instant - and a learner who only ever reads one course never waits for the
+  // rest. Skipped when the device asked to save data.
+  useEffect(() => {
+    if (!path || !courses || navigator.connection?.saveData) return;
+    const others = courses.map((c) => c.slug).filter((sl) => sl !== path.slug && !cached(`/api/courses/${encodeURIComponent(sl)}`));
+    let stopped = false;
+    let timer;
+    let i = 0;
+    const next = () => {
+      if (stopped || i >= others.length) return;
+      api(`/api/courses/${encodeURIComponent(others[i++])}`)
+        .catch(() => {})
+        .finally(() => {
+          if (!stopped) timer = setTimeout(next, 1500);
+        });
+    };
+    timer = setTimeout(next, 3000); // let the course you are on finish painting first
+    return () => {
+      stopped = true;
+      clearTimeout(timer);
+    };
+  }, [path?.slug, courses]);
 
   // Close the popover when tapping anywhere else. (The App Router mounts React on `document`,
   // so stopPropagation can't shield this listener - check the target instead. Taps on a node or
@@ -412,11 +451,23 @@ export default function Learn() {
   }, [path]);
 
   return (
-    <div className="grid grid-cols-[minmax(0,1fr)] gap-8 lg:grid-cols-[minmax(0,1fr)_20rem]">
+    <div>
       <div className="min-w-0">
+        {/* edge tab that slides the panel back in */}
+        <button
+          type="button"
+          onClick={() => setRailOpen(true)}
+          aria-expanded={railOpen}
+          aria-controls="learn-side-panel"
+          aria-label="Open side panel"
+          title="Daily goal, streak and more"
+          className="fixed bottom-[calc(5.25rem+env(safe-area-inset-bottom))] right-3 z-20 grid h-12 w-12 place-items-center rounded-full border-2 border-line bg-raised text-primary shadow-lg transition-transform active:scale-95 focus:outline-none focus-visible:ring-4 focus-visible:ring-primary/40 lg:bottom-auto lg:right-0 lg:top-1/2 lg:h-12 lg:w-9 lg:-translate-y-1/2 lg:rounded-full lg:rounded-r-none lg:border-r-0 lg:active:scale-100 lg:hover:-translate-x-0.5"
+        >
+          <Icon name="target" className="h-5 w-5" />
+        </button>
         {/* course picker */}
         <div
-          className="-mx-4 mb-6 flex gap-2 overflow-x-auto px-4 pb-2 [scrollbar-width:none]"
+          className="-mx-4 mb-6 flex gap-2 overflow-x-auto px-4 pb-3 [scrollbar-width:thin] sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0 sm:pb-0"
           role="tablist"
           aria-label="Courses"
         >
@@ -429,10 +480,10 @@ export default function Learn() {
                 onClick={() =>
                   c.slug !== slug ? (setPath(null), setSlug(c.slug)) : null
                 }
-                className={`chip shrink-0 border-2 border-b-4 transition-colors active:translate-y-[0.125rem] ${
+                className={`chip shrink-0 border-2 border-b-4 transition-colors active:translate-y-[0.125rem] ${courseTint(c.slug)} ${
                   c.slug === slug
                     ? "border-primary bg-primary/10 text-primary"
-                    : "border-line text-muted hover:bg-surface"
+                    : "border-line text-muted hover:border-primary/40 hover:bg-primary/5 hover:text-primary"
                 }`}
               >
                 <span aria-hidden="true">{c.icon}</span> {c.title}
@@ -463,7 +514,8 @@ export default function Learn() {
                 (sec) => sec.units[0] === unit,
               );
               return (
-                <section key={unit.id} className="mb-14">
+                // every unit has its own colour (re-colours its banner, nodes and bubbles)
+                <section key={unit.id} className={`mb-14 ${UNIT_TINTS[ui % UNIT_TINTS.length]}`}>
                   {startsSection && (
                     <SectionHeader
                       section={startsSection}
@@ -532,17 +584,64 @@ export default function Learn() {
                 <p className="font-semibold text-muted">
                   Pick another language above or replay lessons for practice XP.
                 </p>
+                <p className="mt-3 text-sm font-bold text-muted">
+                  Pass every chapter test too, and your certificate appears on your{" "}
+                  <Link href="/profile" className="btn-link">
+                    Profile
+                  </Link>
+                  .
+                </p>
               </div>
             )}
           </motion.div>
         )}
       </div>
 
-      {/* right rail */}
-      <aside className="space-y-5 lg:sticky lg:top-[5.5rem] lg:self-start">
-        <div className="card p-5">
+      {/* right rail: slide-out drawer */}
+      <AnimatePresence>
+        {railOpen && (
+          <>
+            <motion.div
+              key="rail-backdrop"
+              className="fixed inset-0 z-40 bg-black/40"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              onClick={() => setRailOpen(false)}
+              aria-hidden="true"
+            />
+            <motion.aside
+              key="rail"
+              id="learn-side-panel"
+              role="dialog"
+              aria-label="Side panel"
+              className="fixed inset-y-0 right-0 z-50 w-[min(22rem,90vw)] touch-pan-y overflow-y-auto overscroll-contain border-l-2 border-line bg-bg p-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-[max(1rem,env(safe-area-inset-top))] shadow-2xl [scrollbar-width:thin]"
+              drag="x"
+              dragConstraints={{ left: 0, right: 0 }}
+              dragElastic={{ left: 0, right: 0.6 }}
+              onDragEnd={(_, info) => (info.offset.x > 80 || info.velocity.x > 500) && setRailOpen(false)}
+              initial={{ x: "100%" }}
+              animate={{ x: 0 }}
+              exit={{ x: "100%" }}
+              transition={{ type: "spring", stiffness: 420, damping: 38 }}
+            >
+              <div className="mb-3 flex items-center justify-between">
+                <span className="label">Today</span>
+                <button
+                  type="button"
+                  onClick={() => setRailOpen(false)}
+                  aria-label="Close side panel"
+                  className="grid h-11 w-11 place-items-center rounded-xl text-xl font-black text-muted hover:bg-surface hover:text-ink focus:outline-none focus-visible:ring-4 focus-visible:ring-primary/40"
+                >
+                  ✕
+                </button>
+              </div>
+              <div className="space-y-5 pb-6">
+        <div className="card tint-orange card-accent p-5">
           <div className="mb-3 flex items-center justify-between">
-            <h3 className="font-extrabold">Daily goal</h3>
+            <h3 className="flex items-center gap-3 font-extrabold">
+              <IconTile icon="target" size="sm" /> Daily goal
+            </h3>
             <span className="text-sm font-bold text-muted">
               {Math.min(user.xp_today, user.daily_goal)}/{user.daily_goal} XP
             </span>
@@ -557,10 +656,10 @@ export default function Learn() {
         </div>
 
         {practice && (
-          <div className="card p-5">
+          <div className="card tint-violet card-accent p-5">
             <div className="mb-2 flex items-center justify-between">
-              <h3 className="flex items-center gap-2 font-extrabold">
-                <Icon name="review" className="h-5 w-5 text-flame" /> Practice
+              <h3 className="flex items-center gap-3 font-extrabold">
+                <IconTile icon="review" size="sm" /> Practice
               </h3>
               {practice.due > 0 && <span className="chip border-2 border-flame text-[rgb(var(--flame-ink))]">{practice.due} due</span>}
             </div>
@@ -580,19 +679,19 @@ export default function Learn() {
         )}
 
         {daily?.exercise && (
-          <div className="card p-5">
-            <p className="label mb-1">Daily challenge · {daily.course}</p>
+          <div className="overflow-hidden rounded-3xl bg-primary p-5 text-on-primary shadow-[0_4px_0_rgb(var(--primary-strong))]">
+            <p className="mb-1 flex items-center gap-2 text-xs font-black uppercase tracking-widest opacity-90">
+              <Icon name="star" className="h-4 w-4" /> Daily challenge · {daily.course}
+            </p>
             <p className="mb-4 font-bold">{daily.exercise.prompt}</p>
             {daily.answered ? (
-              <p
-                className={`text-sm font-extrabold ${daily.correct ? "text-ok" : "text-muted"}`}
-              >
+              <p className="text-sm font-extrabold">
                 {daily.correct
                   ? `✓ Solved! +${daily.bonus_xp} XP`
                   : "Answered - come back tomorrow!"}
               </p>
             ) : (
-              <Link href="/daily" className="btn-primary w-full">
+              <Link href="/daily" className="btn w-full bg-raised text-pink">
                 Solve for +{daily.bonus_xp} XP
               </Link>
             )}
@@ -600,9 +699,12 @@ export default function Learn() {
         )}
 
         {course && (
-          <div className="card p-5">
-            <h3 className="mb-2 font-extrabold">
-              {course.icon} {course.title}
+          <div className="card card-accent p-5">
+            <h3 className="mb-2 flex items-center gap-3 font-extrabold">
+              <span className="grid h-9 w-9 place-items-center rounded-xl bg-primary/15 text-lg" aria-hidden="true">
+                {course.icon}
+              </span>
+              {course.title}
             </h3>
             <p className="mb-3 text-sm font-semibold text-muted">
               {course.description}
@@ -619,8 +721,10 @@ export default function Learn() {
         )}
 
         {sections.length > 1 && (
-          <nav className="card p-5" aria-label="Course sections">
-            <h3 className="mb-3 font-extrabold">Sections</h3>
+          <nav className="card tint-teal card-accent p-5" aria-label="Course sections">
+            <h3 className="mb-3 flex items-center gap-3 font-extrabold">
+              <IconTile icon="chart" size="sm" /> Sections
+            </h3>
             <ul className="space-y-3">
               {sections.map((sec) => (
                 <li key={sec.id}>
@@ -652,7 +756,11 @@ export default function Learn() {
             </ul>
           </nav>
         )}
-      </aside>
+      </div>
+            </motion.aside>
+          </>
+        )}
+      </AnimatePresence>
     </div>
   );
 }

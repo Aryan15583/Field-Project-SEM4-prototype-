@@ -4,11 +4,13 @@ Production refuses to start with insecure settings - see `validate_for_productio
 """
 import base64
 import hashlib
+import json
 from functools import lru_cache
+from typing import Annotated
 
 from cryptography.fernet import Fernet
-from pydantic import Field
-from pydantic_settings import BaseSettings, SettingsConfigDict
+from pydantic import Field, field_validator
+from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 
 class Settings(BaseSettings):
@@ -28,6 +30,12 @@ class Settings(BaseSettings):
 
     # --- database / cache ---
     database_url: str = "sqlite:///./codeingo.db"
+    # Shared secret that the website (Vercel) adds to every API call it forwards, so the API can tell "this came
+    # through our site, believe the visitor IP in X-Forwarded-For" from "someone called the API directly, ignore
+    # anything they wrote in that header". Set the SAME random value (32+ chars) on the API and on the website host.
+    # Empty = old behaviour (first X-Forwarded-For entry is believed) - fine behind your own nginx, spoofable otherwise.
+    proxy_secret: str = ""
+    allow_no_redis: bool = False  # production with a single server instance: keep rate limits in memory instead of Redis
     redis_url: str = ""  # empty -> in-memory rate limiting (single process only)
 
     # --- Google OAuth (OpenID Connect) ---
@@ -35,15 +43,38 @@ class Settings(BaseSettings):
     google_client_secret: str = ""
     google_redirect_uri: str = "http://localhost:3000/api/auth/google/callback"
     # Optionally restrict sign-in to Google Workspace domains, e.g. ["myschool.edu"]
-    allowed_email_domains: list[str] = []
-    admin_emails: list[str] = []
+    # Lists accept either JSON (["a@x.com","b@y.com"]) or plain commas (a@x.com, b@y.com) - a format slip in the
+    # Render dashboard must not stop the server from starting.
+    allowed_email_domains: Annotated[list[str], NoDecode] = []
+    admin_emails: Annotated[list[str], NoDecode] = []
+
+    @field_validator("allowed_email_domains", "admin_emails", mode="before")
+    @classmethod
+    def _flexible_list(cls, v):
+        if isinstance(v, str):
+            text = v.strip()
+            if text.startswith("["):
+                try:
+                    v = json.loads(text)
+                except ValueError:
+                    v = text.strip("[]").split(",")
+            else:
+                v = text.replace(";", ",").split(",")
+        if isinstance(v, (list, tuple)):
+            # no address or domain contains a space, so "codeingo.app@gmail .com" means codeingo.app@gmail.com
+            cleaned = ("".join(str(x).split()).strip("\"'").lower() for x in v)
+            return [x for x in cleaned if x]
+        return v
 
     # --- local development only: password-less login, still followed by 2FA ---
     dev_login_enabled: bool = False
 
     # --- tokens / cookies ---
     access_token_minutes: int = 15
-    refresh_token_days: int = 14
+    # "Stay signed in on this device until you log out": the refresh cookie lasts as long as browsers allow
+    # (~400 days) and is renewed on every use, so an active or returning device never has to sign in again.
+    refresh_token_days: int = 400
+    refresh_grace_seconds: int = 10  # a just-rotated token is tolerated briefly (two tabs refreshing at once)
     mfa_token_minutes: int = 5
     cookie_secure: bool = True  # browsers treat http://localhost as secure, so this works in dev too
 
@@ -62,6 +93,9 @@ class Settings(BaseSettings):
 
     # --- outgoing email (sign-in codes). Gmail: smtp.gmail.com, port 587, an App Password. ---
     # Empty SMTP_HOST in development -> codes are printed to the API console instead of sent.
+    # Development/test only: also append every email the app would send to this file (one JSON object per line),
+    # so automated browser tests can read sign-in codes. Rejected in production.
+    mail_outbox_file: str = ""
     smtp_host: str = ""
     smtp_port: int = 587
     smtp_username: str = ""
@@ -69,6 +103,15 @@ class Settings(BaseSettings):
     smtp_from: str = ""  # e.g. "Codeingo <no-reply@codeingo.dev>"; defaults to SMTP_USERNAME
     smtp_security: str = "starttls"  # starttls (port 587) | ssl (port 465)
     smtp_timeout_seconds: float = 10.0
+    # Alternative to SMTP: send through Brevo's HTTPS API (needed on hosts that block SMTP ports, such as Render's
+    # free plan). Create a key at brevo.com -> SMTP & API -> API keys, and verify the sender address there.
+    # The sender is MAIL_FROM (falls back to SMTP_FROM), e.g. "Codeingo <you@gmail.com>".
+    # Send sign-in emails through a Gmail account connected from the Admin panel (Gmail API over HTTPS: no domain needed,
+    # delivered by Google itself). Set GMAIL_API_ENABLED=true, then Admin -> Email check -> Connect Gmail. See deploy/GMAIL.md.
+    gmail_api_enabled: bool = False
+    gmail_redirect_uri: str = ""  # default: PUBLIC_URL + /api/admin/gmail/callback (add it to the Google OAuth client)
+    brevo_api_key: str = ""
+    mail_from: str = ""
 
     # --- AI tutor (any OpenAI-compatible endpoint: OpenAI, Mistral, Llama 3 via Ollama/vLLM...) ---
     ai_api_key: str = ""
@@ -76,13 +119,21 @@ class Settings(BaseSettings):
     ai_model: str = ""
     ai_timeout_seconds: float = 15.0
 
-    # --- optional sandboxed code runner for Java/C/C++ (self-hosted Piston, private network only) ---
+    # --- optional sandboxed code runner for Java/C/C++ ---
+    # CODE_RUNNER_URL + CODE_RUNNER_KEY: Codeingo's own runner service (the runner/ folder; deploy it as its own service and
+    # give both sides the same key). CODE_RUNNER_URL alone: a self-hosted Piston instance on a private network.
     code_runner_url: str = ""
+    code_runner_key: str = ""
     rate_limit_run_per_minute: int = 12
 
     # --- gamification ---
     max_hearts: int = 5
     heart_refill_minutes: int = 30
+
+    # --- streak reminder emails (sent to learners whose streak would end tonight) ---
+    streak_reminders: bool = True
+    streak_reminder_hour_utc: int = Field(17, ge=0, le=23)  # don't send before this hour (UTC)
+    streak_reminder_check_minutes: int = Field(15, ge=1)
 
     @property
     def is_production(self) -> bool:
@@ -90,7 +141,11 @@ class Settings(BaseSettings):
 
     @property
     def email_configured(self) -> bool:
-        return bool(self.smtp_host)
+        return bool(self.smtp_host or self.brevo_api_key or self.gmail_api_enabled)
+
+    @property
+    def gmail_callback_url(self) -> str:
+        return self.gmail_redirect_uri or f"{self.public_url.rstrip('/')}/api/admin/gmail/callback"
 
     @property
     def fernet(self) -> Fernet:
@@ -112,12 +167,19 @@ class Settings(BaseSettings):
             problems.append("COOKIE_SECURE must be true in production")
         if not self.public_url.startswith("https://"):
             problems.append("PUBLIC_URL must use https:// in production")
-        if not self.smtp_host or not (self.smtp_from or self.smtp_username):
-            problems.append("SMTP_HOST and SMTP_FROM (or SMTP_USERNAME) are required to email sign-in codes")
+        if self.gmail_api_enabled:
+            pass  # the sender account is connected from the Admin panel
+        elif self.brevo_api_key:
+            if not (self.mail_from or self.smtp_from):
+                problems.append("MAIL_FROM is required with BREVO_API_KEY")
+        elif not self.smtp_host or not (self.smtp_from or self.smtp_username):
+            problems.append("GMAIL_API_ENABLED=true, or BREVO_API_KEY + MAIL_FROM, or SMTP_HOST + SMTP_FROM (or SMTP_USERNAME), are required to email sign-in codes")
+        if self.mail_outbox_file:
+            problems.append("MAIL_OUTBOX_FILE is for development and tests only")
         if self.smtp_security not in ("starttls", "ssl"):
             problems.append("SMTP_SECURITY must be starttls or ssl")
-        if not self.redis_url:
-            problems.append("REDIS_URL is required in production (shared rate limiting)")
+        if not self.redis_url and not self.allow_no_redis:
+            problems.append("REDIS_URL is required in production (shared rate limiting) - or set ALLOW_NO_REDIS=true when running ONE server instance")
         if self.database_url.startswith("sqlite"):
             problems.append("Use PostgreSQL (DATABASE_URL) in production")
         if problems:

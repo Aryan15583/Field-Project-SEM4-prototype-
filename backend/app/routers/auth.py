@@ -221,6 +221,9 @@ def _send_email_code(db: Session, request: Request, user: User, resend: bool = F
             )
         except mailer.MailError:
             user.email_code_hash = user.email_code_expires_at = user.email_code_sent_at = None
+            # Nothing was sent, so this try must not count towards the hourly cap - otherwise a few retries while the mail
+            # service is down would lock the learner out of codes for an hour even after it recovers.
+            user.email_code_window_count = max(0, user.email_code_window_count - 1)
             db.commit()
             raise HTTPException(503, "We couldn't send the email right now. Please try again in a minute.")
         audit(db, request, "email_code_sent", user.id)
@@ -233,7 +236,7 @@ def _code_email_html(app: str, code: str, minutes: int) -> str:
     return f"""<!doctype html><html><body style="margin:0;background:#f5f7fb;font-family:Arial,Helvetica,sans-serif;color:#111">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td align="center" style="padding:32px 16px">
 <table role="presentation" width="100%" style="max-width:440px;background:#fff;border-radius:16px;padding:32px;border:1px solid #e3e8f0">
-<tr><td style="font-size:22px;font-weight:800;color:#1d4ed8">{app}</td></tr>
+<tr><td>{mailer.brand_html()}</td></tr>
 <tr><td style="padding-top:20px;font-size:16px">Your verification code is:</td></tr>
 <tr><td style="padding:16px 0;font-size:36px;font-weight:800;letter-spacing:8px;font-family:Consolas,Menlo,monospace">{code}</td></tr>
 <tr><td style="font-size:14px;color:#555">It expires in {minutes} minutes and can be used once.<br><br>

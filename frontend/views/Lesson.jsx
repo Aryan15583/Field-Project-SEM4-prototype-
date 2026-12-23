@@ -1,5 +1,6 @@
 "use client";
 
+import { ListenBar } from "@/components/Listen";
 import { AnimatePresence, motion } from "motion/react";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -10,11 +11,13 @@ import { AnimatedNumber, ErrorNote, Icon, Mascot, Modal, NoCopy, ProgressBar } f
 import { api } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { sfx } from "@/lib/feedback";
+import { getMascot } from "@/lib/mascots";
+import { useRandomMascot } from "@/lib/mascotPref";
 import { useTheme } from "@/lib/theme";
 
 const PRAISE = ["Nice!", "Great job!", "Awesome!", "You got it!", "Correct!", "Brilliant!", "Amazing!"];
 const EASE = [0.2, 0.8, 0.2, 1];
-const SHEET_SPRING = { type: "spring", stiffness: 520, damping: 40 };
+const SHEET_SPRING = { type: "spring", stiffness: 760, damping: 48, mass: 0.8 };
 
 function formatTime(ms) {
   const s = Math.max(0, Math.round(ms / 1000));
@@ -22,7 +25,7 @@ function formatTime(ms) {
 }
 
 /* ---------------------------------------------------------------- header */
-function Hearts({ hearts }) {
+function Hearts({ hearts, infinite = false }) {
   const prev = useRef(hearts);
   const lost = hearts < prev.current;
   useEffect(() => {
@@ -38,7 +41,7 @@ function Hearts({ hearts }) {
       >
         <Icon name="heart" className="h-7 w-7" />
       </motion.span>
-      <AnimatedNumber value={hearts} duration={0.3} />
+      {infinite ? <span className="text-2xl leading-none">∞</span> : <AnimatedNumber value={hearts} duration={0.3} />}
       <AnimatePresence>
         {lost && (
           <motion.span
@@ -62,7 +65,7 @@ function Combo({ count }) {
       {count >= 3 && (
         <motion.span
           key={count}
-          className="absolute -top-7 left-1/2 whitespace-nowrap text-sm font-black uppercase tracking-wide text-[rgb(var(--flame-ink))]"
+          className="absolute -top-7 left-1/2 whitespace-nowrap text-sm font-black uppercase tracking-wide text-[rgb(var(--c-orange))]"
           initial={{ x: "-50%", y: 8, scale: 0.6, opacity: 0 }}
           animate={{ x: "-50%", y: 0, scale: 1, opacity: 1 }}
           exit={{ x: "-50%", opacity: 0 }}
@@ -79,14 +82,14 @@ function Combo({ count }) {
 function Finished({ result, elapsed, accuracy, onContinue }) {
   const { dark } = useTheme();
   const colors = useMemo(
-    () => (dark ? ["#22c55e", "#16a34a", "#facc15", "#e8f5ec", "#ff8c1e"] : ["#1d6ff2", "#60a5fa", "#f5b00b", "#0a0a0a", "#ff7a00"]),
+    () => (dark ? ["#22c55e", "#16a34a", "#facc15", "#e8f5ec", "#ff8c1e"] : ["#254ec4", "#7f9be0", "#e29e0e", "#1d1b18", "#e86a10"]),
     [dark],
   );
   useEffect(() => sfx.complete(), []);
   const stats = [
-    { label: "Total XP", tone: "bg-gold", text: "text-[rgb(var(--gold-ink))]", icon: "bolt", value: <AnimatedNumber value={result.xp_awarded} duration={1} />, prefix: "+" },
+    { label: "Total XP", tone: "bg-gold", text: "text-[rgb(var(--c-amber))]", icon: "bolt", value: result.debug ? "∞" : <AnimatedNumber value={result.xp_awarded} duration={1} />, prefix: result.debug ? "" : "+" },
     { label: result.perfect ? "Perfect!" : "Accuracy", tone: "bg-primary", text: "text-primary", icon: "target", value: `${accuracy}%` },
-    { label: "Time", tone: "bg-flame", text: "text-[rgb(var(--flame-ink))]", icon: "star", value: formatTime(elapsed) },
+    { label: "Time", tone: "bg-flame", text: "text-[rgb(var(--c-orange))]", icon: "star", value: formatTime(elapsed) },
   ];
   return (
     <div className="mx-auto flex min-h-[100dvh] max-w-lg flex-col px-4 pb-8 pt-10 text-center">
@@ -96,7 +99,7 @@ function Finished({ result, elapsed, accuracy, onContinue }) {
           <Mascot size={170} mood="celebrate" />
         </motion.div>
         <motion.h1
-          className="mt-6 text-3xl font-black text-[rgb(var(--gold-ink))] sm:text-4xl"
+          className="mt-6 text-3xl font-black text-[rgb(var(--c-amber))] sm:text-4xl"
           initial={{ y: 20, opacity: 0 }}
           animate={{ y: 0, opacity: 1 }}
           transition={{ delay: 0.25, duration: 0.35, ease: EASE }}
@@ -123,6 +126,23 @@ function Finished({ result, elapsed, accuracy, onContinue }) {
             </motion.div>
           ))}
         </div>
+        {result.certificate && (
+          <motion.a
+            href={`/certificate/${result.certificate.code}`}
+            className="card mt-5 flex w-full items-center gap-3 p-4 text-left"
+            initial={{ opacity: 0, y: 16 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ delay: 0.8 }}
+          >
+            <span className="text-3xl" aria-hidden="true">
+              🎓
+            </span>
+            <span>
+              <span className="block font-black text-[rgb(var(--c-amber))]">Course complete - certificate earned!</span>
+              <span className="text-sm font-semibold text-muted">View and share your {result.certificate.course} certificate</span>
+            </span>
+          </motion.a>
+        )}
         {result.new_badges.length > 0 && (
           <motion.div className="card mt-5 w-full p-4" initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.9 }}>
             <p className="label mb-2">New badge{result.new_badges.length > 1 && "s"} unlocked!</p>
@@ -144,11 +164,58 @@ function Finished({ result, elapsed, accuracy, onContinue }) {
 }
 
 /* ---------------------------------------------------------------- lesson */
+/** The helper who gives hints: a different mascot for every question (the parent re-keys it per exercise). */
+function HintHelper({ hint, askHint }) {
+  const buddyId = useRandomMascot();
+  const buddy = getMascot(buddyId).name;
+  const items = hint?.items || [];
+  return (
+    <AnimatePresence mode="wait" initial={false}>
+      {hint ? (
+        <motion.div
+          key="hint"
+          className="flex items-start gap-3"
+          initial={{ opacity: 0, y: 10, scale: 0.97 }}
+          animate={{ opacity: 1, y: 0, scale: 1 }}
+          transition={{ type: "spring", stiffness: 420, damping: 30 }}
+        >
+          <Mascot size={60} mascot={buddyId} mood={hint.loading ? "think" : "idle"} className="shrink-0" />
+          <div className="min-w-0 flex-1 space-y-2">
+            {items.map((h, i) => (
+              <motion.div key={i} className="card p-4 text-sm font-semibold" initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.15 }}>
+                <span className="mb-1 block text-[0.6875rem] font-black uppercase tracking-wider text-muted">
+                  Hint {i + 1} of 3{h.source === "ai" ? " · AI" : ""}
+                </span>
+                <span className="block whitespace-pre-wrap break-words">{h.hint}</span>
+              </motion.div>
+            ))}
+            {hint.loading && (
+              <div className="card p-4 text-sm font-semibold">
+                <span className="animate-pulse">{buddy} is thinking…</span>
+              </div>
+            )}
+            {!hint.loading && hint.more && (
+              <button type="button" className="btn-link block text-sm" onClick={() => askHint(items.length + 1)}>
+                I need a bigger hint ({items.length + 1} of 3)
+              </button>
+            )}
+          </div>
+        </motion.div>
+      ) : (
+        <motion.button key="ask" type="button" className="btn-link inline-flex items-center gap-1 text-sm" onClick={() => askHint(1)} exit={{ opacity: 0 }}>
+          <Icon name="bulb" className="h-4 w-4" /> Stuck? Ask {buddy} for a hint
+        </motion.button>
+      )}
+    </AnimatePresence>
+  );
+}
+
 export default function Lesson({ id }) {
   const router = useRouter();
-  const { reload } = useAuth();
+  const { user, reload } = useAuth();
   const [session, setSession] = useState(null); // { attempt_id, lesson, exercises, hearts }
   const [phase, setPhase] = useState("loading"); // loading | intro | play | done | error
+  const [reading, setReading] = useState(false); // the intro is being read aloud (Codi looks happy)
   const [queue, setQueue] = useState([]);
   const [round, setRound] = useState(0); // bumps on every new card so re-queued items animate in again
   const [solved, setSolved] = useState(0);
@@ -208,6 +275,12 @@ export default function Lesson({ id }) {
       // Programs are executed first (in the browser, or by the server's sandbox) and graded on their output.
       const answer = current.kind === "run" ? await prepareRunAnswer(current, value, setValue) : value;
       const res = await api(`/api/attempts/${session.attempt_id}/answer`, { method: "POST", body: { exercise_id: current.id, answer } });
+      if (res.close) {
+        // "Almost" - a free second chance: nothing is lost, the answer stays editable
+        sfx.tap();
+        setFeedback({ ...res });
+        return;
+      }
       (res.correct ? sfx.correct : sfx.wrong)();
       setFeedback({ ...res, praise: PRAISE[Math.floor(Math.random() * PRAISE.length)] });
       setHearts(res.hearts);
@@ -223,11 +296,23 @@ export default function Lesson({ id }) {
 
   const next = useCallback(() => {
     if (!feedback || busy) return;
+    if (feedback.close) {
+      setFeedback(null); // try again with the same answer on screen
+      return;
+    }
     if (feedback.out_of_hearts) {
       setOutOfHearts(true);
       return;
     }
-    // Wrong answers go to the back of the queue - you must get every one right.
+    const project = session.lesson.project;
+    // Wrong answers go to the back of the queue - you must get every one right. In a project the
+    // steps build on each other, so a wrong step is retried straight away with the learner's code.
+    if (project && !feedback.correct) {
+      setFeedback(null);
+      setHint(null);
+      setValue((v) => ({ ...v, run: null }));
+      return;
+    }
     const rest = feedback.correct ? queue.slice(1) : [...queue.slice(1), queue[0]];
     setFeedback(null);
     setHint(null);
@@ -237,8 +322,11 @@ export default function Lesson({ id }) {
     }
     setQueue(rest);
     setRound((r) => r + 1);
-    setValue(initialValue(rest[0]));
-  }, [feedback, busy, queue, finish]);
+    const fresh = initialValue(rest[0]);
+    // project steps continue from the learner's own code of the previous step
+    if (rest[0].kind === "run" && rest[0].data?.carry && typeof value?.code === "string" && value.code.trim()) fresh.code = value.code;
+    setValue(fresh);
+  }, [feedback, busy, queue, finish, session, value]);
 
   // Enter = check / continue (buttons handle their own Enter; textareas need it for newlines)
   useEffect(() => {
@@ -251,13 +339,14 @@ export default function Lesson({ id }) {
     return () => window.removeEventListener("keydown", onKey);
   }, [phase, feedback, next, check]);
 
-  const askHint = async () => {
-    setHint({ loading: true });
+  const askHint = async (level = 1) => {
+    setHint((h) => ({ items: h?.items || [], more: false, loading: true }));
     try {
-      const attempt = typeof value === "string" ? value : typeof value?.code === "string" ? value.code : undefined;
-      setHint(await api("/api/ai/hint", { method: "POST", body: { exercise_id: current.id, attempt } }));
+      const attempt = current.kind === "mcq" ? undefined : typeof value === "string" ? value : typeof value?.code === "string" ? value.code : undefined;
+      const res = await api("/api/ai/hint", { method: "POST", body: { exercise_id: current.id, attempt, level } });
+      setHint((h) => ({ items: [...(h?.items || []), { hint: res.hint, source: res.source }], more: !!res.more, loading: false }));
     } catch (e) {
-      setHint({ hint: e.message, source: "error" });
+      setHint((h) => ({ items: [...(h?.items || []), { hint: e.message, source: "error" }], more: false, loading: false }));
     }
   };
 
@@ -302,31 +391,34 @@ export default function Lesson({ id }) {
       />
     );
 
-  const verdict = feedback ? (feedback.correct ? "right" : "wrong") : null;
+  const verdict = feedback && !feedback.close ? (feedback.correct ? "right" : "wrong") : null;
 
   return (
-    <div className="flex min-h-[100dvh] flex-col bg-bg text-ink">
+    <div className="flex min-h-[100dvh] flex-col text-ink">
       {/* header */}
-      <div className="mx-auto flex w-full max-w-3xl items-center gap-4 px-4 pb-2 pt-9">
-        <button className="text-muted transition-colors hover:text-ink" onClick={() => setConfirmExit(true)} aria-label="Quit lesson">
+      <div className="mx-auto flex w-full max-w-3xl items-center gap-3 px-4 pb-1 pt-[max(0.875rem,env(safe-area-inset-top))] sm:gap-4 sm:pb-2 sm:pt-9">
+        <button className="-m-2 grid h-11 w-11 place-items-center rounded-xl text-muted transition-colors hover:text-ink active:bg-surface" onClick={() => setConfirmExit(true)} aria-label="Quit lesson">
           <Icon name="x" className="h-7 w-7" />
         </button>
         <div className="relative flex-1">
           <Combo count={combo} />
           <ProgressBar value={solved} max={total} />
         </div>
-        <Hearts hearts={hearts} />
+        <Hearts hearts={hearts} infinite={!!user?.debug} />
       </div>
 
       {/* body */}
-      <div className="mx-auto w-full max-w-3xl flex-1 overflow-x-hidden px-4 pb-56 pt-6">
+      <div className="mx-auto w-full max-w-3xl flex-1 overflow-x-hidden px-4 pb-44 pt-4 sm:pb-56 sm:pt-6">
         <AnimatePresence mode="wait" initial={false}>
           {phase === "intro" ? (
             <motion.div key="intro" initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, x: -48 }} transition={{ duration: 0.22, ease: EASE }}>
-              <p className="label mb-2">{session.lesson.course_title} · New concept</p>
-              <h1 className="mb-6 text-3xl font-black">{session.lesson.title}</h1>
+              <p className="label mb-2">
+                {session.lesson.course_title} · {session.lesson.project ? "Project - 3 steps" : "New concept"}
+              </p>
+              <h1 className="mb-4 text-3xl font-black">{session.lesson.title}</h1>
+              <ListenBar text={session.lesson.intro} onSpeakingChange={setReading} />
               <div className="flex items-start gap-4">
-                <Mascot size={96} mood="wave" className="hidden shrink-0 sm:block" />
+                <Mascot size={96} mood={reading ? "happy" : "wave"} className="hidden shrink-0 sm:block" />
                 <pre className="code flex-1">{session.lesson.intro}</pre>
               </div>
             </motion.div>
@@ -334,37 +426,23 @@ export default function Lesson({ id }) {
             current && (
               <motion.div
                 key={`${current.id}-${round}`}
-                initial={{ opacity: 0, x: 56 }}
+                initial={{ opacity: 0, x: 28 }}
                 animate={{ opacity: 1, x: 0 }}
-                exit={{ opacity: 0, x: -56 }}
-                transition={{ duration: 0.22, ease: EASE }}
+                exit={{ opacity: 0, x: -28, transition: { duration: 0.1 } }}
+                transition={{ duration: 0.14, ease: EASE }}
               >
                 <motion.div animate={verdict === "wrong" ? { x: [0, -10, 10, -6, 6, 0] } : { x: 0 }} transition={{ duration: 0.35 }}>
+                  {session.lesson.project && (
+                    <p className="mb-3 inline-flex items-center gap-1 rounded-full bg-primary/10 px-3 py-1 text-xs font-black uppercase tracking-wider text-primary">
+                      <Icon name="code" className="h-4 w-4" /> Step {solved + 1} of {total}
+                      {current.data?.carry && solved > 0 ? " - continuing your code" : ""}
+                    </p>
+                  )}
                   <Exercise exercise={current} value={value} onChange={setValue} result={verdict} />
                 </motion.div>
                 {!feedback && (
                   <div className="mt-8">
-                    <AnimatePresence mode="wait" initial={false}>
-                      {hint ? (
-                        <motion.div
-                          key="hint"
-                          className="flex items-start gap-3"
-                          initial={{ opacity: 0, y: 10, scale: 0.97 }}
-                          animate={{ opacity: 1, y: 0, scale: 1 }}
-                          transition={{ type: "spring", stiffness: 420, damping: 30 }}
-                        >
-                          <Mascot size={60} mood={hint.loading ? "think" : "idle"} className="shrink-0" />
-                          <div className="card relative flex-1 p-4 text-sm font-semibold">
-                            {hint.loading ? <span className="animate-pulse">Codi is thinking…</span> : hint.hint}
-                            {hint.source === "ai" && <span className="mt-2 block text-[0.6875rem] font-bold uppercase text-muted">AI hint</span>}
-                          </div>
-                        </motion.div>
-                      ) : (
-                        <motion.button key="ask" type="button" className="btn-link inline-flex items-center gap-1 text-sm" onClick={askHint} exit={{ opacity: 0 }}>
-                          <Icon name="bulb" className="h-4 w-4" /> Stuck? Ask Codi for a hint
-                        </motion.button>
-                      )}
-                    </AnimatePresence>
+                    <HintHelper key={current.id} hint={hint} askHint={askHint} />
                   </div>
                 )}
                 <div className="mt-4">
@@ -378,7 +456,7 @@ export default function Lesson({ id }) {
 
       {/* footer: Check bar, with the feedback sheet sliding up over it */}
       <div className="fixed inset-x-0 bottom-0 z-20 border-t-2 border-line bg-bg pb-[env(safe-area-inset-bottom)]">
-        <div className="mx-auto flex max-w-3xl items-center justify-between gap-4 px-4 py-5 sm:py-7">
+        <div className="mx-auto flex max-w-3xl items-center justify-between gap-4 px-4 py-3 sm:py-7">
           {phase === "intro" ? (
             <>
               <span className="hidden sm:block" />
@@ -388,7 +466,7 @@ export default function Lesson({ id }) {
             </>
           ) : (
             <>
-              <button className="btn-ghost hidden sm:inline-flex" onClick={askHint} disabled={!!hint || !!feedback}>
+              <button className="btn-ghost hidden sm:inline-flex" onClick={() => askHint(1)} disabled={!!hint || !!feedback}>
                 Hint
               </button>
               <button
@@ -396,7 +474,7 @@ export default function Lesson({ id }) {
                 onClick={check}
                 disabled={busy || !current || !isAnswered(current.kind, value)}
               >
-                Check
+                {busy ? "Checking…" : "Check"}
               </button>
             </>
           )}
@@ -414,23 +492,26 @@ export default function Lesson({ id }) {
             transition={SHEET_SPRING}
             aria-live="polite"
           >
-            <div className={`pb-[env(safe-area-inset-bottom)] ${feedback.correct ? "bg-ok/15" : "bg-bad/15"}`}>
-              <div className="mx-auto flex max-w-3xl flex-col gap-4 px-4 py-5 sm:flex-row sm:items-center sm:justify-between sm:py-7">
-                <div className={`flex items-start gap-3 ${feedback.correct ? "text-ok" : "text-bad"}`}>
+            <div className={`pb-[env(safe-area-inset-bottom)] ${feedback.close ? "border-t-4 border-gold bg-gold/20" : feedback.correct ? "bg-ok/15" : "bg-bad/15"}`}>
+              <div className="mx-auto flex max-h-[75dvh] max-w-3xl flex-col gap-3 overflow-y-auto px-4 py-4 sm:max-h-none sm:flex-row sm:items-center sm:justify-between sm:gap-4 sm:py-7">
+                <div className={`flex items-start gap-3 ${feedback.close ? "text-ink" : feedback.correct ? "text-ok" : "text-bad"}`}>
                   <motion.span
                     className="relative shrink-0"
                     initial={{ scale: 0.4, y: 12 }}
                     animate={{ scale: 1, y: 0 }}
-                    transition={{ type: "spring", stiffness: 600, damping: 16, delay: 0.05 }}
+                    transition={{ type: "spring", stiffness: 700, damping: 18 }}
                   >
-                    <Mascot size={72} mood={feedback.correct ? "happy" : "sad"} interactive={false} />
+                    <Mascot size={56} mood={feedback.close ? "think" : feedback.correct ? "happy" : "sad"} interactive={false} className="sm:hidden" />
+                    <Mascot size={72} mood={feedback.close ? "think" : feedback.correct ? "happy" : "sad"} interactive={false} className="hidden sm:block" />
                     <span className="absolute -bottom-1 -right-1 grid h-7 w-7 place-items-center rounded-full bg-raised shadow">
-                      <Icon name={feedback.correct ? "check" : "x"} className="h-5 w-5" />
+                      <Icon name={feedback.close ? "bulb" : feedback.correct ? "check" : "x"} className="h-5 w-5" />
                     </span>
                   </motion.span>
                   <div className="min-w-0">
-                    <p className="text-2xl font-black">{feedback.correct ? feedback.praise : "Not quite"}</p>
-                    {!feedback.correct && (
+                    <p className="text-xl font-black sm:text-2xl">{feedback.close ? "Almost there!" : feedback.correct ? feedback.praise : "Not quite"}</p>
+                    {feedback.close && <p className="mt-1 text-sm font-bold text-ink">{feedback.message}</p>}
+                    {feedback.close && <p className="mt-1 text-xs font-semibold text-muted">No heart lost - fix it and press Check again.</p>}
+                    {!feedback.correct && !feedback.close && (
                       <>
                         <p className="text-sm font-extrabold">Correct answer:</p>
                         <NoCopy as="pre" className="whitespace-pre-wrap break-words font-mono text-sm">
@@ -441,8 +522,8 @@ export default function Lesson({ id }) {
                     {feedback.explanation && <p className="mt-1 text-sm font-semibold text-ink/80">{feedback.explanation}</p>}
                   </div>
                 </div>
-                <button className={`${feedback.correct ? "btn-ok" : "btn-bad"} w-full sm:w-48`} onClick={next} disabled={busy} autoFocus>
-                  Continue
+                <button className={`${feedback.close ? "btn-primary" : feedback.correct ? "btn-ok" : "btn-bad"} w-full sm:w-48`} onClick={next} disabled={busy} autoFocus>
+                  {feedback.close ? "Try again" : "Continue"}
                 </button>
               </div>
             </div>

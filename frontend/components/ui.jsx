@@ -23,7 +23,7 @@ export function usePasteGuard() {
     setBlocked((n) => n + 1);
   };
   const note = blocked ? (
-    <p role="status" className="mt-2 text-sm font-bold text-[rgb(var(--gold-ink))]">
+    <p role="status" className="mt-2 text-sm font-bold text-[rgb(var(--c-amber))]">
       Pasting is turned off here - type it out yourself, that's how it sticks!
     </p>
   ) : null;
@@ -53,6 +53,10 @@ const paths = {
   bolt: "M13 2 4 14h6l-1 8 9-12h-6z",
   sun: "M12 7a5 5 0 1 0 5 5 5 5 0 0 0-5-5zm0-5 1 3h-2zm0 20-1-3h2zM2 12l3-1v2zm20 0-3 1v-2zM4.9 4.9l2.8 1.4-1.4 1.4zm14.2 14.2-2.8-1.4 1.4-1.4zM4.9 19.1l1.4-2.8 1.4 1.4zM19.1 4.9l-1.4 2.8-1.4-1.4z",
   moon: "M21 14.5A8.5 8.5 0 0 1 9.5 3 9 9 0 1 0 21 14.5z",
+  speaker: "M3 9v6h4l5 5V4L7 9H3zm13.5 3A4.5 4.5 0 0 0 14 8v8a4.5 4.5 0 0 0 2.5-4zM14 3.2v2.1a7 7 0 0 1 0 13.4v2.1a9 9 0 0 0 0-17.6z",
+  pause: "M6 5h4v14H6zm8 0h4v14h-4z",
+  play: "M8 5v14l11-7z",
+  stop: "M6 6h12v12H6z",
   lock: "M7 10V7a5 5 0 0 1 10 0v3h1a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V11a1 1 0 0 1 1-1zm2 0h6V7a3 3 0 0 0-6 0z",
   check: "M9.5 16.2 5.3 12l-1.4 1.4 5.6 5.6L20.1 8.4 18.7 7z",
   star: "M12 2.5l2.9 6 6.6.8-4.9 4.6 1.3 6.6L12 17.3l-5.9 3.2 1.3-6.6L2.5 9.3l6.6-.8z",
@@ -60,6 +64,10 @@ const paths = {
   bulb: "M9 21h6v-1H9zm3-19a7 7 0 0 0-4 12.7V17a1 1 0 0 0 1 1h6a1 1 0 0 0 1-1v-2.3A7 7 0 0 0 12 2z",
   logout: "M10 17l1.4-1.4-2.6-2.6H20v-2H8.8l2.6-2.6L10 7l-5 5zM4 3h8v2H4v14h8v2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z",
   review: "M12 5V1.5L7.5 6 12 10.5V7a5 5 0 1 1-5 5H5a7 7 0 1 0 7-7z",
+  users:
+    "M9 11a4 4 0 1 0-4-4 4 4 0 0 0 4 4zm7 0a3 3 0 1 0-3-3 3 3 0 0 0 3 3zM9 13c-3.9 0-7 1.8-7 4v2h14v-2c0-2.2-3.1-4-7-4zm7 0c-.5 0-1 0-1.4.1A4.4 4.4 0 0 1 18 17v2h4v-2c0-2.2-2.7-4-6-4z",
+  key: "M7 14a2 2 0 1 1 2-2 2 2 0 0 1-2 2zm5.6-4A6 6 0 1 0 12.6 14H17v4h4v-4h2v-4z",
+  mail: "M3 5h18a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1zm1 2.4V17h16V7.4l-8 5.3z",
   code: "M8.6 16.6 4 12l4.6-4.6L7.2 6 1.2 12l6 6zm6.8 0L20 12l-4.6-4.6L16.8 6l6 6-6 6z",
 };
 
@@ -78,12 +86,35 @@ export function Mascot(props) {
   return <Codi {...props} />;
 }
 
+// Codi's face for the logo, on the same 16x16 grid as the mascot (see Codi.jsx): white head, dark screen, idle face.
+const px = (list) => list.map(([x, y]) => `M${x} ${y}h1v1h-1z`).join("");
+const rect = (x0, y0, x1, y1) => px(Array.from({ length: (y1 - y0 + 1) * (x1 - x0 + 1) }, (_, i) => [x0 + (i % (x1 - x0 + 1)), y0 + Math.floor(i / (x1 - x0 + 1))]));
+const LOGO_HEAD = rect(3, 2, 12, 2) + rect(2, 3, 13, 10); // crown + head
+const LOGO_SCREEN = rect(3, 4, 12, 9);
+const LOGO_ANTENNA = px([[7, 0], [8, 0], [7, 1], [8, 1]]);
+const LOGO_FACE = px([[5, 6], [6, 6], [5, 7], [6, 7], [9, 6], [10, 6], [9, 7], [10, 7], [7, 9], [8, 9]]); // Codi's idle face: two square eyes and a small mouth
+
+/** The logo mark: Codi's face on a chunky rounded tile with a "pressed button" edge. */
+export function LogoMark({ className = "h-10 w-10" }) {
+  return (
+    <span
+      className={`grid shrink-0 place-items-center rounded-[0.8rem] bg-primary shadow-[0_3px_0_rgb(var(--primary-strong))] ${className}`}
+      aria-hidden="true"
+    >
+      <svg viewBox="1 -0.6 14 12.2" className="h-[72%] w-[72%]" shapeRendering="crispEdges">
+        <path d={LOGO_ANTENNA} fill="rgb(var(--gold))" />
+        <path d={LOGO_HEAD} fill="#fff" />
+        <path d={LOGO_SCREEN} fill="rgb(var(--primary-strong))" />
+        <path d={LOGO_FACE} fill="#fff" />
+      </svg>
+    </span>
+  );
+}
+
 export function Logo({ className = "", compact = false }) {
   return (
-    <span className={`inline-flex items-center gap-2 text-2xl font-black tracking-tight text-primary ${className}`}>
-      <span className="grid h-9 w-9 place-items-center rounded-xl bg-primary text-on-primary">
-        <Icon name="code" className="h-5 w-5" />
-      </span>
+    <span className={`inline-flex items-center gap-2.5 text-[1.7rem] font-black leading-none tracking-[-0.03em] text-primary ${className}`}>
+      <LogoMark />
       <span className={compact ? "hidden sm:inline" : ""}>codeingo</span>
     </span>
   );
@@ -119,7 +150,7 @@ export function ProgressBar({ value, max = 100, className = "" }) {
   const pct = Math.max(0, Math.min(1, value / Math.max(1, max)));
   return (
     <div
-      className={`relative h-4 overflow-hidden rounded-full bg-line ${className}`}
+      className={`relative h-4 overflow-hidden rounded-full bg-primary/15 ${className}`}
       role="progressbar"
       aria-valuenow={Math.round(pct * 100)}
       aria-valuemin={0}
@@ -161,15 +192,56 @@ export function AnimatedNumber({ value, duration = 0.6 }) {
   return <span ref={ref}>{value}</span>;
 }
 
-export function StatPill({ icon, value, tone, label }) {
-  const tones = { flame: "text-[rgb(var(--flame-ink))]", bad: "text-bad", primary: "text-primary", gold: "text-[rgb(var(--gold-ink))]" };
+export function StatPill({ icon, value, tone, label, infinite = false }) {
+  const tones = { flame: "bg-flame/10 text-[rgb(var(--c-orange))]", bad: "bg-bad/10 text-bad", primary: "bg-primary/10 text-primary", gold: "bg-gold/10 text-[rgb(var(--c-amber))]" };
   return (
-    <span className={`chip ${tones[tone]}`} title={label} aria-label={`${label}: ${value}`}>
+    <span className={`chip ${tones[tone]}`} title={label} aria-label={`${label}: ${infinite ? "unlimited" : value}`}>
       <motion.span key={value} initial={{ scale: 1.35 }} animate={{ scale: 1 }} transition={{ type: "spring", stiffness: 500, damping: 15 }}>
         <Icon name={icon} className="h-5 w-5" />
       </motion.span>
-      <AnimatedNumber value={value} />
+      {infinite ? <span className="text-xl leading-none">∞</span> : <AnimatedNumber value={value} />}
     </span>
+  );
+}
+
+/** Each course's colour (a .tint-* class), used for its tabs, rows and cards. */
+const COURSE_TINTS = {
+  python: "tint-sky", javascript: "tint-gold", typescript: "", java: "tint-orange", cpp: "tint-violet", c: "tint-teal",
+  sql: "tint-pink", "html-css": "tint-orange", git: "tint-pink", dsa: "tint-violet",
+};
+export const courseTint = (slug) => COURSE_TINTS[slug] ?? "";
+
+/** A stable colour per person (from their name), for initials avatars on leaderboards. */
+const PEOPLE_TINTS = ["", "tint-violet", "tint-pink", "tint-orange", "tint-teal", "tint-sky", "tint-gold"];
+export function nameTint(name = "") {
+  let h = 0;
+  for (const ch of name) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+  return PEOPLE_TINTS[h % PEOPLE_TINTS.length];
+}
+
+/** A rounded, tinted square holding an icon - takes the colour of the nearest .tint-* wrapper (or primary). */
+export function IconTile({ icon, size = "md", className = "" }) {
+  const box = { sm: "h-9 w-9 rounded-xl", md: "h-11 w-11 rounded-2xl", lg: "h-16 w-16 rounded-2xl" }[size];
+  const glyph = { sm: "h-5 w-5", md: "h-6 w-6", lg: "h-9 w-9" }[size];
+  return (
+    <span className={`grid shrink-0 place-items-center bg-primary/15 text-primary ${box} ${className}`} aria-hidden="true">
+      <Icon name={icon} className={glyph} />
+    </span>
+  );
+}
+
+/** Page heading with a coloured icon tile - wrap the page in a .tint-* class to pick its colour. */
+export function PageTitle({ icon, title, subtitle, center = false }) {
+  return (
+    <div className={`mb-6 flex items-center gap-4 ${center ? "flex-col text-center" : ""}`}>
+      <span className="grid h-16 w-16 shrink-0 place-items-center rounded-2xl bg-primary text-on-primary shadow-[0_4px_0_rgb(var(--primary-strong))]" aria-hidden="true">
+        <Icon name={icon} className="h-9 w-9" />
+      </span>
+      <div>
+        <h1 className="text-2xl font-black">{title}</h1>
+        {subtitle && <p className="text-sm font-semibold text-muted">{subtitle}</p>}
+      </div>
+    </div>
   );
 }
 

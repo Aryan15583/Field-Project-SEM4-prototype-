@@ -90,7 +90,17 @@ def test_refresh_rotation_and_reuse_detection(client):
     assert client.post("/api/auth/refresh").status_code == 200
     new = client.cookies.get(tokens.REFRESH_COOKIE)
     assert new and new != old
-    # An attacker replays the old (rotated) token -> whole family revoked.
+    # Replaying the old token a few seconds later (two tabs at once) is tolerated and does not log anyone out.
+    client.cookies.set(tokens.REFRESH_COOKIE, old, path=tokens.REFRESH_PATH)
+    assert client.post("/api/auth/refresh").status_code == 200
+    # An attacker replaying it well after rotation -> whole family revoked.
+    from datetime import datetime, timedelta, timezone
+    from sqlalchemy import update
+    from app.db import SessionLocal
+    from app.models import RefreshToken
+    with SessionLocal() as db:
+        db.execute(update(RefreshToken).values(revoked_at=datetime.now(timezone.utc) - timedelta(minutes=5)))
+        db.commit()
     client.cookies.set(tokens.REFRESH_COOKIE, old, path=tokens.REFRESH_PATH)
     assert client.post("/api/auth/refresh").status_code == 401
     client.cookies.set(tokens.REFRESH_COOKIE, new, path=tokens.REFRESH_PATH)
@@ -124,8 +134,8 @@ def test_auth_rate_limit(client):
 
 def test_non_admin_cannot_use_admin_api(client):
     enroll(client)
-    assert client.get("/api/admin/tree").status_code == 403
-    assert client.get("/api/admin/audit").status_code == 403
+    assert client.get("/api/admin/tree").status_code == 404  # hidden: learners can't tell it exists
+    assert client.get("/api/admin/audit").status_code == 404
 
 
 def test_admin_can_manage_content_and_it_is_audited(client):
@@ -141,3 +151,64 @@ def test_admin_can_manage_content_and_it_is_audited(client):
     assert client.post("/api/admin/lessons", json=bad).status_code == 422
     events = [e["event"] for e in client.get("/api/admin/audit").json()]
     assert "admin_lesson_create" in events and "mfa_enabled" in events
+
+
+def test_render_own_hostname_is_always_accepted(monkeypatch):
+    import os
+
+    from fastapi.testclient import TestClient
+
+    from app.main import create_app
+
+    monkeypatch.setenv("RENDER_EXTERNAL_HOSTNAME", "my-api.onrender.com")
+    with TestClient(create_app(), base_url="https://my-api.onrender.com") as c:
+        assert c.get("/api/health").status_code == 200
+    with TestClient(create_app(), base_url="https://evil.example.com") as c:
+        assert c.get("/api/health").status_code == 400
+
+
+def _request(headers: dict[str, str], peer: str = "10.0.0.9"):
+    from starlette.requests import Request
+
+    return Request({"type": "http", "method": "GET", "path": "/", "query_string": b"", "client": (peer, 1234),
+                    "headers": [(k.lower().encode(), v.encode()) for k, v in headers.items()]})
+
+
+def test_client_ip_cannot_be_forged_with_proxy_secret(monkeypatch):
+    from app.config import get_settings
+    from app.security.ratelimit import client_ip
+
+    monkeypatch.setenv("PROXY_SECRET", "s3cret-" + "x" * 30)
+    get_settings.cache_clear()
+    try:
+        # called directly: the client wrote the first entry, the host's edge added the real one last
+        assert client_ip(_request({"x-forwarded-for": "6.6.6.6, 203.0.113.7"})) == "203.0.113.7"
+        # wrong or missing secret is treated the same
+        assert client_ip(_request({"x-forwarded-for": "6.6.6.6, 203.0.113.7", "x-proxy-secret": "guess"})) == "203.0.113.7"
+        # through our website: the first entry is the visitor, written by the website's host
+        ok = {"x-forwarded-for": "198.51.100.4, 76.76.21.9", "x-proxy-secret": "s3cret-" + "x" * 30}
+        assert client_ip(_request(ok)) == "198.51.100.4"
+        # no forwarding header at all: the socket peer
+        assert client_ip(_request({})) == "10.0.0.9"
+    finally:
+        monkeypatch.delenv("PROXY_SECRET")
+        get_settings.cache_clear()
+
+
+def test_client_ip_without_secret_keeps_old_behaviour():
+    from app.security.ratelimit import client_ip
+
+    assert client_ip(_request({"x-forwarded-for": "6.6.6.6"}, peer="1.2.3.4")) == "1.2.3.4"
+
+
+def test_admin_emails_accepts_json_or_plain_commas(monkeypatch):
+    # a format slip in the hosting dashboard must not stop the server from starting
+    from app.config import Settings
+
+    for raw in ('["a@x.com","B@y.com"]', "a@x.com, B@y.com", " a@x.com ; b@y.com ", '["a@x.com", b@y.com]'):
+        monkeypatch.setenv("ADMIN_EMAILS", raw)
+        assert Settings().admin_emails == ["a@x.com", "b@y.com"], raw
+    monkeypatch.setenv("ADMIN_EMAILS", "aryan@gmail.com, codeingo.app@gmail .com")  # a stray space inside an address
+    assert Settings().admin_emails == ["aryan@gmail.com", "codeingo.app@gmail.com"]
+    monkeypatch.setenv("ADMIN_EMAILS", "")
+    assert Settings().admin_emails == []

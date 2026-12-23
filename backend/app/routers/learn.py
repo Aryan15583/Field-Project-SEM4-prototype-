@@ -10,13 +10,13 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, selectinload
 
 from ..db import get_db
-from ..models import Course, DailyChallengeClaim, Exercise, Lesson, LessonAttempt, Unit, User, UserLesson
+from ..models import Certificate, Course, DailyChallengeClaim, Exercise, Lesson, LessonAttempt, Unit, User, UserLesson
 from ..schemas import public_exercise
 from ..security.deps import get_current_user
 from ..security.ratelimit import limit
 from ..config import get_settings
 from ..security.ratelimit import check
-from ..services import code_runner, gamification, grading, progress, review
+from ..services import catalog, certificates, code_runner, gamification, grading, progress, review
 
 router = APIRouter(prefix="/api", tags=["learn"])
 
@@ -66,29 +66,24 @@ def _load_course(db: Session, course_id: int) -> Course:
 @router.get("/courses")
 def list_courses(user: CurrentUser, db: DB):
     done = _completed_ids(db, user)
-    courses = db.scalars(
-        select(Course).order_by(Course.position).options(selectinload(Course.units).selectinload(Unit.lessons))
-    ).all()
     out = []
-    for c in courses:
-        lessons = _ordered_lessons(c)
+    for c in catalog.overview(db):  # light course list: the lesson trees of the courses nobody opened are never built
         out.append({
             "slug": c.slug, "title": c.title, "description": c.description, "icon": c.icon,
-            "lessons": len(lessons), "completed": sum(1 for l in lessons if l.id in done),
+            "lessons": len(c.lesson_ids), "completed": len(c.lesson_ids & done),
         })
     return out
 
 
 @router.get("/courses/{slug}")
 def course_path(slug: Annotated[str, Field(max_length=40)], user: CurrentUser, db: DB):
-    course = db.scalar(
-        select(Course).where(Course.slug == slug).options(selectinload(Course.units).selectinload(Unit.lessons))
-    )
+    course = catalog.by_slug(db, slug)
     if course is None:
         raise HTTPException(404, "Course not found")
     done = _completed_ids(db, user)
     passed = progress.passed_targets(db, user)
-    status = progress.lesson_statuses(course, done, passed)
+    debug = gamification.debug_active(user)
+    status = progress.lesson_statuses(course, done, passed, debug)
     unit_q = progress.UNIT_TEST_QUESTIONS
     section_q = progress.SECTION_TEST_QUESTIONS
     return {
@@ -96,8 +91,8 @@ def course_path(slug: Annotated[str, Field(max_length=40)], user: CurrentUser, d
         "units": [
             {
                 "id": u.id, "title": u.title, "section": progress.section_name(u),
-                "lessons": [{"id": l.id, "title": l.title, "xp": l.xp_reward, "status": status[l.id]} for l in u.lessons],
-                "test": {"status": progress.unit_test_status(u, status, passed), "questions": unit_q,
+                "lessons": [{"id": l.id, "title": l.title, "xp": l.xp_reward, "status": status[l.id], "project": l.is_project} for l in u.lessons],
+                "test": {"status": "passed" if debug else progress.unit_test_status(u, status, passed), "questions": unit_q,
                          "pass_mark": progress.pass_mark(unit_q), "xp": progress.UNIT_TEST_XP},
             }
             for u in course.units
@@ -112,12 +107,12 @@ def course_path(slug: Annotated[str, Field(max_length=40)], user: CurrentUser, d
 
 @router.post("/lessons/{lesson_id}/start", dependencies=[Depends(limit("lesson_start", 30))])
 def start_lesson(lesson_id: int, user: CurrentUser, db: DB):
-    lesson = db.get(Lesson, lesson_id)
+    course = catalog.course_of_lesson(db, lesson_id)  # cached structure (the lesson and its exercises are read fresh)
+    lesson = db.scalar(select(Lesson).where(Lesson.id == lesson_id).options(selectinload(Lesson.exercises))) if course else None
     if lesson is None:
         raise HTTPException(404, "Lesson not found")
-    course = _load_course(db, lesson.unit.course_id)
     done = _completed_ids(db, user)
-    if progress.lesson_statuses(course, done, progress.passed_targets(db, user)).get(lesson.id) == "locked":
+    if progress.lesson_statuses(course, done, progress.passed_targets(db, user), gamification.debug_active(user)).get(lesson.id) == "locked":
         raise HTTPException(403, "Finish the previous lesson (and the chapter test) first")
     gamification.refill_hearts(user)
     if user.hearts <= 0 and lesson.id not in done:
@@ -126,9 +121,12 @@ def start_lesson(lesson_id: int, user: CurrentUser, db: DB):
     attempt = LessonAttempt(user_id=user.id, lesson_id=lesson.id)
     db.add(attempt)
     db.commit()
+    if any(e.kind == "run" and (e.data or {}).get("language") in code_runner.SERVER_LANGS for e in lesson.exercises):
+        code_runner.warm()  # a sleeping runner needs up to a minute: start waking it while the learner reads the intro
     return {
         "attempt_id": attempt.id,
-        "lesson": {"id": lesson.id, "title": lesson.title, "intro": lesson.intro, "course": course.slug, "course_title": course.title},
+        "lesson": {"id": lesson.id, "title": lesson.title, "intro": lesson.intro, "course": course.slug, "course_title": course.title,
+                   "project": lesson.is_project},
         "exercises": [public_exercise(e) for e in lesson.exercises],
         "hearts": user.hearts,
     }
@@ -149,13 +147,24 @@ def _get_attempt(db: Session, user: User, attempt_id: str) -> LessonAttempt:
 @router.post("/attempts/{attempt_id}/answer", dependencies=[Depends(limit("answer", 60))])
 def answer(attempt_id: str, body: AnswerIn, user: CurrentUser, db: DB):
     attempt = _get_attempt(db, user, attempt_id)
-    ex = db.get(Exercise, body.exercise_id)
+    ex = catalog.exercise(db, body.exercise_id)
     if ex is None or ex.lesson_id != attempt.lesson_id:
         raise HTTPException(404, "Exercise not found")
     correct = grading.grade(ex, body.value())
+    if not correct and ex.id not in (attempt.chances or []):
+        note = grading.near_miss(ex, body.value())
+        if note:
+            # "Almost" - a free second chance (once per question): no heart lost, nothing revealed
+            attempt.chances = [*(attempt.chances or []), ex.id]
+            db.commit()
+            return {"correct": False, "close": True, "message": note, "hearts": user.hearts, "out_of_hearts": False,
+                    "correct_answer": "", "explanation": ""}
     review.record(db, user, ex, correct)
     # Replaying a finished lesson is free practice: mistakes there don't cost hearts.
-    practice = db.scalar(select(UserLesson.id).where(UserLesson.user_id == user.id, UserLesson.lesson_id == ex.lesson_id)) is not None
+    # (Looked up only when it matters - a correct answer with hearts left needs no extra query.)
+    practice = False
+    if not correct or user.hearts <= 0:
+        practice = db.scalar(select(UserLesson.id).where(UserLesson.user_id == user.id, UserLesson.lesson_id == ex.lesson_id)) is not None
     if correct:
         if ex.id not in attempt.correct_ids:
             attempt.correct_ids = [*attempt.correct_ids, ex.id]
@@ -166,6 +175,7 @@ def answer(attempt_id: str, body: AnswerIn, user: CurrentUser, db: DB):
     db.commit()
     return {
         "correct": correct,
+        "close": False,
         "correct_answer": grading.reveal(ex),
         "explanation": ex.explanation,
         "hearts": user.hearts,
@@ -180,6 +190,12 @@ def complete(attempt_id: str, user: CurrentUser, db: DB):
     required = {e.id for e in lesson.exercises}
     if not required.issubset(set(attempt.correct_ids)):
         raise HTTPException(400, "Answer every exercise correctly to finish the lesson")
+    if gamification.debug_active(user):
+        # debug mode: finish instantly and save nothing (no XP, streak, badges or progress change)
+        attempt.completed_at = datetime.now(timezone.utc)
+        db.commit()
+        return {"certificate": None, "xp_awarded": lesson.xp_reward + (5 if attempt.mistakes == 0 else 0), "perfect": attempt.mistakes == 0,
+                "mistakes": attempt.mistakes, "new_badges": [], "streak": user.streak_current, "xp_total": user.xp_total, "debug": True}
     elapsed = datetime.now(timezone.utc) - gamification.aware(attempt.started_at)
     if elapsed.total_seconds() < MIN_SECONDS_PER_EXERCISE * len(required):
         raise HTTPException(400, "That was suspiciously fast. Take your time!")
@@ -197,12 +213,33 @@ def complete(attempt_id: str, user: CurrentUser, db: DB):
     attempt.xp_awarded = xp
     gamification.award_xp(db, user, xp, "lesson")
     new_badges = gamification.check_badges(db, user, perfect=perfect)
+    cert = certificates.maybe_issue(db, user, lesson.unit.course_id)
     db.commit()
     return {
+        "certificate": certificates.public(cert) if cert else None,
         "xp_awarded": xp, "perfect": perfect, "mistakes": attempt.mistakes,
         "new_badges": [{"key": k, **gamification.BADGES[k]} for k in new_badges],
         "streak": gamification.current_streak(user), "xp_total": user.xp_total,
     }
+
+
+# ------------------------------------------------------------------ certificates
+@router.get("/certificates")
+def my_certificates(user: CurrentUser, db: DB):
+    if gamification.debug_active(user):
+        certificates.issue_all_debug(db, user)  # debug mode: a (test) certificate for every course
+        db.commit()
+    rows = db.scalars(select(Certificate).where(Certificate.user_id == user.id).order_by(Certificate.issued_at)).all()
+    return [certificates.public(c) for c in rows]
+
+
+@router.get("/public/certificates/{code}", dependencies=[Depends(limit("cert_verify", 30))])
+def verify_certificate(code: Annotated[str, Field(min_length=8, max_length=32)], db: DB):
+    """Public: anyone with the link can verify a certificate (only the holder's display name is shown)."""
+    cert = db.get(Certificate, code)
+    if cert is None:
+        raise HTTPException(404, "Certificate not found")
+    return certificates.public(cert)
 
 
 # ------------------------------------------------------------------ daily challenge

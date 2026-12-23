@@ -1,13 +1,15 @@
-// Used by backend/scripts/validate_curriculum.py: executes JavaScript, SQL and HTML reference
+// Used by backend/scripts/validate_curriculum.py: executes JavaScript, TypeScript, Git, SQL and HTML reference
 // solutions with EXACTLY the same logic as the in-browser runners (public/runners/*), so the
 // expected outputs stored in the curriculum match what learners' browsers will produce.
 // Input (stdin): JSON [{ lang, code, tests, setup }]  ->  output: JSON [[stdout per test] | {error}]
 import { execSync } from "node:child_process";
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 import { formatSqlResult, htmlOutput, runJsProgram } from "../public/runners/shared.mjs";
+import { collectLibs, compileTs } from "../public/runners/ts-shared.mjs";
+import { runGitProgram } from "../public/runners/git-sim.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const jobs = JSON.parse(await new Promise((r) => {
@@ -70,6 +72,26 @@ for (const job of jobs) {
       }
       results.push(outs);
     }
+    else if (job.lang === "typescript") {
+      // same compiler and lib files as public/typescript (copied from node_modules/typescript)
+      const require = createRequire(import.meta.url);
+      const ts = require("typescript");
+      const libDir = join(root, "node_modules/typescript/lib");
+      const libs = collectLibs((name) => readFileSync(join(libDir, name), "utf8"));
+      const outs = [];
+      for (const t of job.tests) {
+        const c = compileTs(ts, libs, `${job.code}\n${t.append || ""}`);
+        if (c.errors) {
+          outs.push({ stdout: "", stderr: c.errors.join("\n") });
+          continue;
+        }
+        stray = "";
+        const r = await runJsProgram(c.js, { ...t, append: "" });
+        outs.push({ stdout: r.stdout, stderr: r.stderr + stray });
+      }
+      results.push(outs);
+    }
+    else if (job.lang === "git") results.push(job.tests.map((t) => runGitProgram(job.code, t, job.setup)));
     else if (job.lang === "sql") results.push(await Promise.all(job.tests.map((t) => runSql(job.code, t, job.setup))));
     else if (job.lang === "html") results.push(await runHtml(job.code, job.tests));
     else results.push({ error: `unsupported ${job.lang}` });

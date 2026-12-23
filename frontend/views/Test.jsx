@@ -17,7 +17,7 @@ const EASE = [0.2, 0.8, 0.2, 1];
 function Result({ test, result, onRetry, onDone }) {
   const { dark } = useTheme();
   const colors = useMemo(
-    () => (dark ? ["#22c55e", "#16a34a", "#facc15", "#e8f5ec", "#ff8c1e"] : ["#1d6ff2", "#60a5fa", "#f5b00b", "#0a0a0a", "#ff7a00"]),
+    () => (dark ? ["#22c55e", "#16a34a", "#facc15", "#e8f5ec", "#ff8c1e"] : ["#254ec4", "#7f9be0", "#e29e0e", "#1d1b18", "#e86a10"]),
     [dark],
   );
   useEffect(() => {
@@ -28,7 +28,9 @@ function Result({ test, result, onRetry, onDone }) {
   const detail = result.passed
     ? section
       ? `${test.title.replace(/^Ready for |\?$/g, "")} is unlocked. ${result.lessons_skipped} earlier lessons are marked as tested out - you can still replay any of them.`
-      : "The next unit is unlocked. Keep going!"
+      : result.certificate
+        ? "That was the final chapter - you've finished the whole course!"
+        : "The next unit is unlocked. Keep going!"
     : `You need ${result.pass_mark} of ${result.total} to pass. Review the lessons, then try again - each attempt has new questions.`;
 
   return (
@@ -69,6 +71,17 @@ function Result({ test, result, onRetry, onDone }) {
           </div>
         </motion.div>
         {result.passed && result.xp_awarded === 0 && <p className="mt-3 text-sm font-semibold text-muted">Retakes are practice - XP is awarded on your first pass.</p>}
+        {result.certificate && (
+          <a href={`/certificate/${result.certificate.code}`} className="card mt-5 flex w-full items-center gap-3 p-4 text-left">
+            <span className="text-3xl" aria-hidden="true">
+              🎓
+            </span>
+            <span>
+              <span className="block font-black text-[rgb(var(--c-amber))]">Course complete - certificate earned!</span>
+              <span className="text-sm font-semibold text-muted">View and share your {result.certificate.course} certificate</span>
+            </span>
+          </a>
+        )}
         {result.new_badges.length > 0 && (
           <motion.div className="card mt-5 w-full p-4" initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.8 }}>
             <p className="label mb-2">New badge{result.new_badges.length > 1 && "s"} unlocked!</p>

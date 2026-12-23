@@ -34,6 +34,7 @@ class User(Base):
     name: Mapped[str] = mapped_column(String(120))
     avatar_url: Mapped[str | None] = mapped_column(String(512))
     role: Mapped[str] = mapped_column(String(16), default="learner")
+    debug_mode: Mapped[bool] = mapped_column(Boolean, default=False)  # admins only: unlocked, infinite hearts, nothing is saved
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     last_login_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
@@ -64,6 +65,11 @@ class User(Base):
     hearts: Mapped[int] = mapped_column(Integer, default=5)
     hearts_updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     daily_goal: Mapped[int] = mapped_column(Integer, default=30)
+
+    # --- social + reminders ---
+    friend_code: Mapped[str | None] = mapped_column(String(12), unique=True, index=True)  # shareable, not secret
+    reminder_emails: Mapped[bool] = mapped_column(Boolean, default=True)
+    last_reminder_on: Mapped[date | None] = mapped_column(Date)  # at most one streak reminder a day
 
     badges: Mapped[list["UserBadge"]] = relationship(back_populates="user", cascade="all, delete-orphan")
 
@@ -137,6 +143,7 @@ class Lesson(Base):
     intro: Mapped[str] = mapped_column(Text, default="")
     position: Mapped[int] = mapped_column(Integer, default=0)
     xp_reward: Mapped[int] = mapped_column(Integer, default=10)
+    is_project: Mapped[bool] = mapped_column(Boolean, default=False)  # multi-step build at the end of a section
 
     unit: Mapped[Unit] = relationship(back_populates="lessons")
     exercises: Mapped[list["Exercise"]] = relationship(
@@ -174,6 +181,7 @@ class LessonAttempt(Base):
     mistakes: Mapped[int] = mapped_column(Integer, default=0)
     correct_ids: Mapped[list] = mapped_column(JSON, default=list)
     xp_awarded: Mapped[int] = mapped_column(Integer, default=0)
+    chances: Mapped[list | None] = mapped_column(JSON, default=list)  # exercises whose free "almost right" second chance is used
 
 
 class UserLesson(Base):
@@ -241,6 +249,94 @@ class PracticeAttempt(Base):
     heart_awarded: Mapped[bool] = mapped_column(Boolean, default=False)
 
 
+class Certificate(Base):
+    """Issued once a learner completes a whole course; `id` is the public verification code."""
+
+    __tablename__ = "certificates"
+    __table_args__ = (UniqueConstraint("user_id", "course_id"),)
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    course_id: Mapped[int] = mapped_column(ForeignKey("courses.id", ondelete="CASCADE"))
+    holder_name: Mapped[str] = mapped_column(String(120))  # snapshot: the certificate doesn't change if the name does
+    course_title: Mapped[str] = mapped_column(String(120))
+    lessons: Mapped[int] = mapped_column(Integer)
+    issued_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    debug: Mapped[bool] = mapped_column(Boolean, default=False)  # a TEST certificate made by an admin in debug mode
+
+
+class Passkey(Base):
+    """A WebAuthn credential (passkey). Only the public key is stored - the private key never leaves the device."""
+
+    __tablename__ = "passkeys"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    credential_id: Mapped[str] = mapped_column(String(1400), unique=True, index=True)  # base64url
+    public_key: Mapped[str] = mapped_column(Text)  # base64url COSE key
+    sign_count: Mapped[int] = mapped_column(Integer, default=0)
+    transports: Mapped[list] = mapped_column(JSON, default=list)
+    name: Mapped[str] = mapped_column(String(60))
+    backed_up: Mapped[bool] = mapped_column(Boolean, default=False)  # synced passkey (e.g. iCloud / Google)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    last_used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class WebAuthnChallenge(Base):
+    """A one-time WebAuthn challenge, consumed by the matching verify call (works with several workers)."""
+
+    __tablename__ = "webauthn_challenges"
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
+    challenge: Mapped[str] = mapped_column(String(128))  # base64url
+    purpose: Mapped[str] = mapped_column(String(10))  # register | login
+    user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class Contest(Base):
+    """A weekly timed contest for one course (created on first visit each week)."""
+
+    __tablename__ = "contests"
+    __table_args__ = (UniqueConstraint("course_id", "week"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    course_id: Mapped[int] = mapped_column(ForeignKey("courses.id", ondelete="CASCADE"), index=True)
+    week: Mapped[str] = mapped_column(String(10))  # ISO week, e.g. 2026-W40
+    starts_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    ends_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
+    exercise_ids: Mapped[list] = mapped_column(JSON, default=list)  # the same questions for everyone
+
+
+class ContestEntry(Base):
+    """One learner's single timed run at a contest."""
+
+    __tablename__ = "contest_entries"
+    __table_args__ = (UniqueConstraint("contest_id", "user_id"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    contest_id: Mapped[int] = mapped_column(ForeignKey("contests.id", ondelete="CASCADE"), index=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    results: Mapped[dict] = mapped_column(JSON, default=dict)  # {exercise id: correct}
+    score: Mapped[int] = mapped_column(Integer, default=0)
+    time_ms: Mapped[int] = mapped_column(Integer, default=0)
+    xp_awarded: Mapped[int] = mapped_column(Integer, default=0)
+
+
+class Follow(Base):
+    """One-way follow: the follower sees the followee in their friends league."""
+
+    __tablename__ = "follows"
+    __table_args__ = (UniqueConstraint("follower_id", "followee_id"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    follower_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    followee_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
 class UserTest(Base):
     """Best result per test - a passed unit test unlocks the next unit."""
 
@@ -297,3 +393,25 @@ class AuditLog(Base):
     ip: Mapped[str | None] = mapped_column(String(64))
     detail: Mapped[str] = mapped_column(String(500), default="")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, index=True)
+
+
+class AppMeta(Base):
+    """Small key/value facts about the installation, e.g. the fingerprint of the curriculum last synced (see seed.py)."""
+
+    __tablename__ = "app_meta"
+
+    key: Mapped[str] = mapped_column(String(64), primary_key=True)
+    value: Mapped[str] = mapped_column(String(128), default="")
+
+
+class GmailSender(Base):
+    """The Gmail account the server sends sign-in emails from (one row). Only the refresh token is kept, encrypted;
+    it can send mail and nothing else (scope gmail.send). Connected and removed from the Admin panel."""
+
+    __tablename__ = "gmail_sender"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    email: Mapped[str] = mapped_column(String(254))
+    refresh_token_enc: Mapped[str] = mapped_column(Text)
+    connected_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    connected_by: Mapped[int | None] = mapped_column(Integer)

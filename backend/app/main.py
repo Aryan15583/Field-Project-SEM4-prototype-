@@ -1,14 +1,18 @@
+import asyncio
+import contextlib
 import logging
+import os
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
+from starlette.middleware.gzip import GZipMiddleware
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from .config import get_settings
 from .db import Base, SessionLocal, engine, ensure_columns
-from .routers import admin, ai, auth, checkpoints, learn, practice, stats
+from .routers import account, admin, ai, auth, checkpoints, contests, gmail_connect, learn, passkeys, practice, social, stats
 from .security.middleware import (
     BodySizeLimitMiddleware,
     CSRFMiddleware,
@@ -16,6 +20,7 @@ from .security.middleware import (
     SecurityHeadersMiddleware,
 )
 from .seed import sync_curriculum
+from .services import reminders
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
 log = logging.getLogger("codeingo")
@@ -27,7 +32,14 @@ async def lifespan(_: FastAPI):
     ensure_columns()
     with SessionLocal() as db:
         sync_curriculum(db)
+    if get_settings().is_production and not get_settings().proxy_secret:
+        log.warning("PROXY_SECRET is not set: client IPs for rate limiting can be forged with an X-Forwarded-For header")
+    task = asyncio.create_task(reminders.loop()) if get_settings().streak_reminders else None
     yield
+    if task:
+        task.cancel()
+        with contextlib.suppress(asyncio.CancelledError):
+            await task
 
 
 def create_app() -> FastAPI:
@@ -43,14 +55,23 @@ def create_app() -> FastAPI:
 
     # Starlette runs the LAST added middleware first (outermost).
     app.add_middleware(CSRFMiddleware)
+
     app.add_middleware(BodySizeLimitMiddleware)
     app.add_middleware(GlobalRateLimitMiddleware)
-    app.add_middleware(TrustedHostMiddleware, allowed_hosts=s.allowed_hosts)
+    # Render tells every web service its own public hostname; always accept it (plus the local addresses its health
+    # checks use), so a mistyped ALLOWED_HOSTS can't lock the service out of its own address.
+    hosts = list(s.allowed_hosts)
+    own = os.environ.get("RENDER_EXTERNAL_HOSTNAME", "").strip()
+    for extra in (own, "127.0.0.1", "localhost"):
+        if extra and extra not in hosts:
+            hosts.append(extra)
+    app.add_middleware(TrustedHostMiddleware, allowed_hosts=hosts)
     app.add_middleware(SecurityHeadersMiddleware)
+    app.add_middleware(GZipMiddleware, minimum_size=800)  # the course path JSON is ~13 kB: send it compressed
     # No CORSMiddleware on purpose: the SPA is served from the same origin, so browsers
     # block every cross-origin read of the API by default.
 
-    for r in (auth.router, learn.router, checkpoints.router, practice.router, stats.router, ai.router, admin.router):
+    for r in (account.router, auth.router, passkeys.router, learn.router, checkpoints.router, contests.router, practice.router, social.router, stats.router, ai.router, admin.router, gmail_connect.router):
         app.include_router(r)
 
     @app.get("/api/health")

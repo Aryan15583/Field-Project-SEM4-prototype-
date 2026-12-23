@@ -1,4 +1,6 @@
 .env
+.env.*
+!.env.example
 *.db
 __pycache__/
 .venv/
@@ -12,3 +14,9 @@ next-env.d.ts
 # copied from node_modules by scripts/copy-runtimes.mjs
 frontend/public/pyodide/
 frontend/public/sqljs/
+frontend/public/typescript/
+frontend/test-results/
+backend/e2e.db
+backend/e2e-outbox.jsonl
+docs/project-report/sem3/survey.csv
+docs/project-report/sem3/format.pdf

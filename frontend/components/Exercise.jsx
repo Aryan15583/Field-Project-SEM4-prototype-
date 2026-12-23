@@ -1,5 +1,6 @@
 "use client";
 
+import { SpeakButton } from "./Listen";
 import { LayoutGroup, motion } from "motion/react";
 import { useEffect, useRef } from "react";
 import { sfx } from "@/lib/feedback";
@@ -26,7 +27,10 @@ export default function Exercise({ exercise, value, onChange, result }) {
   return (
     <div>
       <p className="label mb-2">{TITLES[exercise.kind]}</p>
-      <h2 className="mb-6 text-2xl font-extrabold leading-snug sm:text-[1.75rem]">{exercise.prompt}</h2>
+      <div className="mb-5 flex items-start gap-3 sm:mb-6">
+        <h2 className="min-w-0 flex-1 text-xl font-extrabold leading-snug sm:text-[1.75rem]">{exercise.prompt}</h2>
+        <SpeakButton key={exercise.id} prompt={exercise.prompt} options={exercise.kind === "mcq" ? exercise.data.options : null} />
+      </div>
       {exercise.kind === "mcq" && <Mcq exercise={exercise} value={value} onChange={onChange} locked={locked} result={result} />}
       {exercise.kind === "fill" && <Fill exercise={exercise} value={value} onChange={onChange} locked={locked} result={result} />}
       {exercise.kind === "order" && <Order exercise={exercise} value={value} onChange={onChange} locked={locked} result={result} />}
@@ -37,7 +41,7 @@ export default function Exercise({ exercise, value, onChange, result }) {
 }
 
 export function isAnswered(kind, value) {
-  if (kind === "mcq") return Number.isInteger(value);
+  if (kind === "mcq") return typeof value === "string" ? value.length > 0 : Number.isInteger(value);
   if (kind === "order") return Array.isArray(value) && value.length > 0;
   if (kind === "run") return typeof value?.code === "string" && value.code.trim().length > 0;
   return typeof value === "string" && value.trim().length > 0;
@@ -55,10 +59,14 @@ const resultClass = (result) => (result === "right" ? "tile-right" : result === 
 
 function Mcq({ exercise, value, onChange, locked, result }) {
   const options = exercise.data.options || [];
+  // The server shuffles the options every time it sends them and checks the answer by token, not by position.
+  // (Without tokens - an older server - the position is sent, as before.)
+  const tokens = exercise.data.option_tokens;
+  const valueOf = (i) => (tokens ? tokens[i] : i);
   const pick = (i) => {
     if (locked) return;
     sfx.tap();
-    onChange(i);
+    onChange(valueOf(i));
   };
   const pickRef = useRef(pick);
   pickRef.current = pick;
@@ -77,7 +85,7 @@ function Mcq({ exercise, value, onChange, locked, result }) {
       {exercise.code && <pre className="code mb-6">{exercise.code}</pre>}
       <div className="grid gap-3 sm:grid-cols-2" role="radiogroup">
         {options.map((opt, i) => {
-          const selected = value === i;
+          const selected = value === valueOf(i);
           return (
             <motion.button
               key={i}
@@ -88,11 +96,11 @@ function Mcq({ exercise, value, onChange, locked, result }) {
               onClick={() => pick(i)}
               initial={{ opacity: 0, y: 12 }}
               animate={{ opacity: 1, y: 0 }}
-              transition={{ delay: 0.04 * i, duration: 0.2, ease: "easeOut" }}
-              className={`tile flex items-center gap-3 ${selected ? resultClass(result) : ""} ${locked && !selected ? "opacity-60" : ""}`}
+              transition={{ delay: 0.02 * i, duration: 0.14, ease: "easeOut" }}
+              className={`tile flex min-h-[3.5rem] items-center gap-3 ${selected ? resultClass(result) : ""} ${locked && !selected ? "opacity-60" : ""}`}
             >
               <span className="grid h-7 w-7 shrink-0 place-items-center rounded-lg border-2 border-current text-xs font-black opacity-70">{i + 1}</span>
-              <span className="font-mono">{opt}</span>
+              <span className="min-w-0 break-words font-mono">{opt}</span>
             </motion.button>
           );
         })}
@@ -122,7 +130,7 @@ function Fill({ exercise, value, onChange, locked, result }) {
           spellCheck={false}
           autoComplete="off"
           autoCapitalize="off"
-          className={`mx-1 w-32 rounded-lg border-b-4 px-2 py-1 font-mono transition-colors focus:outline-none ${tone}`}
+          className={`mx-1 w-40 max-w-full rounded-lg border-b-4 px-2 py-1 font-mono transition-colors focus:outline-none ${tone}`}
         />
         <span className="whitespace-pre-wrap">{after}</span>
       </div>
@@ -144,7 +152,7 @@ function Order({ exercise, value, onChange, locked, result }) {
     sfx.tap();
     onChange(value.includes(id) ? value.filter((v) => v !== id) : [...value, id]);
   };
-  const tileClass = "tile block w-full whitespace-pre font-mono text-sm";
+  const tileClass = "tile block w-full whitespace-pre-wrap break-words font-mono text-sm";
 
   return (
     <LayoutGroup id={`order-${exercise.id}`}>
@@ -225,7 +233,7 @@ function Code({ value, onChange, locked, result }) {
           autoComplete="off"
           aria-label="Code editor"
           placeholder="Type your code here…"
-          className="block w-full resize-y bg-raised p-4 font-mono text-[0.9375rem] leading-relaxed text-ink placeholder:text-muted focus:outline-none"
+          className="block w-full resize-y bg-raised p-4 font-mono text-base leading-relaxed sm:text-[0.9375rem] text-ink placeholder:text-muted focus:outline-none"
         />
       </div>
       {note}

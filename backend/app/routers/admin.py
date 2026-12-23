@@ -7,16 +7,87 @@ from pydantic import BaseModel, Field, model_validator
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session, selectinload
 
+from ..config import get_settings
 from ..db import get_db
 from ..models import AuditLog, Course, Exercise, Lesson, Unit, User
-from ..security import tokens
-from ..security.deps import audit, require_admin
-from ..services import grading
+from ..security import mfa, tokens
+from ..security.deps import audit, is_owner, require_admin
+from ..security.ratelimit import limit
+from ..services import catalog, gmail_sender, grading, mailer
 
 router = APIRouter(prefix="/api/admin", tags=["admin"])
 
+
 Admin = Annotated[User, Depends(require_admin)]
 DB = Annotated[Session, Depends(get_db)]
+
+
+class DebugIn(BaseModel):
+    on: bool
+
+
+def _mail_hint(detail: str) -> str:
+    """Plain-language next step for the usual reasons a provider refuses (or silently drops) a message."""
+    d = detail.lower()
+    if "unrecognised ip" in d or "unrecognized ip" in d or "authorised ip" in d or "authorized ip" in d:
+        return "Brevo is blocking requests from this server's IP address. In Brevo: Security -> Authorised IPs -> turn the restriction off (or add this server's outbound IPs)."
+    if "enable the gmail api" in d or "no gmail account is connected" in d or "invalid_grant" in d:
+        return "Open Admin -> Email check and use 'Connect Gmail' (and make sure the Gmail API is enabled in Google Cloud)."
+    if "http 401" in d or "key not found" in d or "invalid" in d and "key" in d:
+        return "Brevo rejected the API key. Create a new v3 API key (it starts with xkeysib-) and put it in BREVO_API_KEY."
+    if "sender" in d:
+        return "Brevo does not accept the sender address. In Brevo: Senders, Domains & Dedicated IPs -> Senders -> add and verify exactly the address in MAIL_FROM."
+    if "http 4" in d:
+        return "Brevo refused the message - read its reason above."
+    if "could not reach" in d:
+        return "The server could not connect to Brevo (network problem or timeout). Try again in a minute."
+    if "not set" in d:
+        return "Email settings are incomplete on the server (BREVO_API_KEY and MAIL_FROM, or the SMTP_* settings)."
+    return ""
+
+
+@router.post("/test-email", dependencies=[Depends(limit("admin_test_email", 5))])
+def send_test_email(request: Request, admin: Admin, db: DB):
+    """Sends a test email to the ADMIN'S OWN address and reports exactly what the mail provider answered - the quickest
+    way to see why codes are not arriving. Never sends anywhere else, so it cannot be used to mail other people."""
+    s = get_settings()
+    gmail = gmail_sender.status() if s.gmail_api_enabled else {"connected": False}
+    if gmail["connected"]:
+        mode, sender = "gmail", gmail["email"]
+    else:
+        mode = "brevo" if s.brevo_api_key else "smtp" if s.smtp_host else "not configured"
+        sender = (s.mail_from or s.smtp_from or s.smtp_username) if mode != "not configured" else ""
+    try:
+        note = mailer.send(
+            admin.email,
+            f"Test email from {s.app_name}",
+            f"This is a test email from {s.app_name}. If you can read it, sign-in codes can reach you too.",
+        )
+        result = {"ok": True, "detail": note or "sent"}
+    except mailer.MailError as exc:
+        result = {"ok": False, "detail": exc.detail or str(exc)}
+    audit(db, request, "admin_test_email_ok" if result["ok"] else "admin_test_email_failed", user_id=admin.id)
+    db.commit()
+    return {**result, "to": admin.email, "provider": mode, "from": sender, "hint": "" if result["ok"] else _mail_hint(result["detail"]),
+            "next": ("Brevo says it accepted the message. If it is not in your inbox, check Spam/Promotions, and Brevo -> Transactional -> Logs for its delivery status." if mode == "brevo"
+                     else "Gmail sent it. Look in your inbox (and Spam). Messages sent as your own address to your own address can land in Sent/All Mail - try a different recipient too." if mode == "gmail" else "") if result["ok"] else ""}
+
+
+@router.post("/debug")
+def set_debug_mode(body: DebugIn, request: Request, user: Admin, db: DB):
+    """Admin-only debug mode: every lesson open and shown completed, unlimited hearts, ∞ XP / streak (display only -
+    nothing is saved), and a TEST certificate for every course. Turning it off removes those test certificates."""
+    from ..schemas import me_out
+    from ..services import certificates
+
+    user.debug_mode = body.on
+    if body.on:
+        certificates.issue_all_debug(db, user)
+    else:
+        certificates.drop_debug(db, user)
+    audit(db, request, "admin_debug_on" if body.on else "admin_debug_off", user_id=user.id)
+    db.commit()
+    return me_out(db, user)
 
 Short = Annotated[str, Field(min_length=1, max_length=200)]
 
@@ -63,7 +134,7 @@ class ExerciseIn(BaseModel):
         return self
 
 
-RUN_LANGS = {"python", "javascript", "sql", "html", "java", "c", "cpp"}
+RUN_LANGS = {"python", "javascript", "typescript", "git", "sql", "html", "java", "c", "cpp"}
 TEST_KEYS = {"name", "stdin", "append", "selector", "prop"}
 
 
@@ -160,6 +231,7 @@ def create_course(body: CourseIn, request: Request, admin: Admin, db: DB):
     db.flush()
     audit(db, request, "admin_course_create", admin.id, body.slug)
     db.commit()
+    catalog.invalidate()
     return {"id": course.id}
 
 
@@ -173,6 +245,7 @@ def create_unit(body: UnitIn, request: Request, admin: Admin, db: DB):
     db.flush()
     audit(db, request, "admin_unit_create", admin.id, body.title)
     db.commit()
+    catalog.invalidate()
     return {"id": unit.id}
 
 
@@ -187,6 +260,7 @@ def create_lesson(body: LessonIn, request: Request, admin: Admin, db: DB):
     db.flush()
     audit(db, request, "admin_lesson_create", admin.id, f"{lesson.id}:{body.title}")
     db.commit()
+    catalog.invalidate()
     return {"id": lesson.id}
 
 
@@ -200,6 +274,7 @@ def update_lesson(lesson_id: int, body: LessonIn, request: Request, admin: Admin
     lesson.content_hash = None  # customised: curriculum sync will no longer overwrite it
     audit(db, request, "admin_lesson_update", admin.id, str(lesson_id))
     db.commit()
+    catalog.invalidate()
     return {"id": lesson.id}
 
 
@@ -211,17 +286,64 @@ def delete_lesson(lesson_id: int, request: Request, admin: Admin, db: DB):
     db.delete(lesson)
     audit(db, request, "admin_lesson_delete", admin.id, f"{lesson_id}:{lesson.title}")
     db.commit()
+    catalog.invalidate()
     return {"ok": True}
 
 
 @router.get("/users")
-def users(_: Admin, db: DB, limit: int = Query(100, ge=1, le=500)):
-    rows = db.scalars(select(User).order_by(User.created_at.desc()).limit(limit)).all()
+def users(_: Admin, db: DB, limit: int = Query(100, ge=1, le=500), q: str = Query("", max_length=120)):
+    query = select(User).order_by((User.role == "admin").desc(), User.created_at.desc()).limit(limit)
+    if q.strip():
+        like = f"%{q.strip().lower()}%"
+        query = query.where(func.lower(User.email).like(like) | func.lower(User.name).like(like))
     return [
-        {"id": u.id, "email": u.email, "name": u.name, "role": u.role, "active": u.is_active, "mfa": u.mfa_enabled,
-         "xp": u.xp_total, "last_login_at": u.last_login_at.isoformat() if u.last_login_at else None}
-        for u in rows
+        {"id": u.id, "email": u.email, "name": u.name, "role": u.role, "owner": is_owner(u), "active": u.is_active,
+         "mfa": u.mfa_enabled, "xp": u.xp_total, "last_login_at": u.last_login_at.isoformat() if u.last_login_at else None}
+        for u in db.scalars(query).all()
     ]
+
+
+class RoleIn(BaseModel):
+    role: Literal["admin", "learner"]
+    code: str = Field(min_length=6, max_length=12)  # the acting admin's current 2-step code (re-confirmation)
+
+
+@router.post("/confirm-code", dependencies=[Depends(limit("admin_confirm", 5))])
+def send_confirm_code(request: Request, admin: Admin, db: DB):
+    """Email a fresh code to an admin who confirms with emailed codes (authenticator users just open their app)."""
+    if admin.mfa_method != "email":
+        return {"method": "totp"}
+    from .auth import _send_email_code
+
+    return {"method": "email", **_send_email_code(db, request, admin, resend=True)}
+
+
+@router.post("/users/{user_id}/role", dependencies=[Depends(limit("admin_role", 10))])
+def set_role(user_id: int, body: RoleIn, request: Request, admin: Admin, db: DB):
+    """Grant or remove admin access. Only admins can do this, and they must re-enter a 2-step code."""
+    user = db.get(User, user_id)
+    if user is None:
+        raise HTTPException(404, "User not found")
+    if user.id == admin.id:
+        raise HTTPException(400, "You can't change your own role")
+    if is_owner(user):
+        raise HTTPException(403, "Owner accounts (ADMIN_EMAILS) are always admins")
+    if body.role == "admin" and not (user.is_active and user.mfa_enabled):
+        raise HTTPException(400, "Only active accounts with 2-step verification set up can become admins")
+    if mfa.is_locked(admin):
+        raise HTTPException(429, "Too many failed attempts. Try again later.")
+    ok = mfa.verify_email_code(admin, body.code) if admin.mfa_method == "email" else mfa.verify_totp(admin, body.code)
+    if not ok:
+        mfa.register_failure(admin)
+        audit(db, request, "admin_role_confirm_failed", admin.id, f"user={user_id}")
+        db.commit()
+        raise HTTPException(400, "That code didn't match. Check it and try again.")
+    admin.mfa_failed_count = 0
+    if user.role != body.role:
+        user.role = body.role  # checked on every request, so a removed admin loses access immediately
+        audit(db, request, "admin_role_change", admin.id, f"user={user_id} {user.email} role={body.role}")
+    db.commit()
+    return {"ok": True, "role": user.role}
 
 
 @router.post("/users/{user_id}/active")
@@ -231,6 +353,10 @@ def set_active(user_id: int, body: ActiveIn, request: Request, admin: Admin, db:
         raise HTTPException(404, "User not found")
     if user.id == admin.id:
         raise HTTPException(400, "You can't disable your own account")
+    if is_owner(user):
+        raise HTTPException(403, "Owner accounts can't be disabled here")
+    if user.role == "admin" and not is_owner(admin):
+        raise HTTPException(403, "Only an owner can disable another admin")
     user.is_active = body.active
     if not body.active:
         user.token_version += 1  # kill access tokens immediately

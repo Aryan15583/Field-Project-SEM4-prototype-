@@ -2,28 +2,40 @@
 @tailwind components;
 @tailwind utilities;
 
-/* Light theme: white background, blue accents, black text */
+/* Light theme: warm paper, deep ink-blue accent, near-black warm text. Calm and printed-feeling,
+   not stark white with electric blue. */
 :root {
-  --bg: 255 255 255;
-  --surface: 244 247 255;
-  --raised: 255 255 255;
-  --line: 219 228 245;
-  --ink: 10 10 10;
-  --muted: 82 91 110;
-  --primary: 26 100 219;       /* #1A64DB: 5.0:1 on surface, white text 5.4:1 */
-  --primary-strong: 20 83 184;
+  --bg: 250 248 243;
+  --surface: 241 237 228;
+  --raised: 255 254 251;
+  --line: 224 218 205;
+  --ink: 29 27 24;
+  --muted: 104 98 88;
+  --primary: 37 78 196;
+  --primary-strong: 26 52 138;
   --on-primary: 255 255 255;
-  --ok: 26 100 219;
-  --ok-strong: 20 83 184;
-  --bad: 220 38 38;            /* #DC2626: 4.8:1 on white */
-  --bad-strong: 178 30 30;
-  --gold: 245 176 11;          /* fills and icons */
-  --gold-ink: 161 98 7;        /* gold TEXT on light backgrounds: #A16207, 4.9:1 */
-  --flame: 255 122 0;          /* fills and icons */
-  --flame-ink: 194 65 12;      /* flame TEXT on light backgrounds: #C2410C, 5.2:1 */
-  --codi-screen: 255 255 255;
-  --codi-eye: 10 10 10;
-  --codi-shine: 219 228 245;
+  --ok: 22 128 74;
+  --ok-strong: 14 88 50;
+  --bad: 205 48 48;
+  --bad-strong: 150 30 30;
+  --gold: 226 158 14;
+  --flame: 232 106 16;
+  --codi-screen: 255 254 251;
+  --codi-eye: 29 27 24;
+  --codi-shine: 224 218 205;
+  /* accent palette - earthy, slightly muted (white text reads on every one) */
+  --c-violet: 104 72 190;
+  --c-violet-strong: 74 48 144;
+  --c-pink: 168 42 98;
+  --c-pink-strong: 116 28 68;
+  --c-orange: 184 76 18;
+  --c-orange-strong: 124 48 14;
+  --c-teal: 16 112 102;
+  --c-teal-strong: 14 76 70;
+  --c-sky: 8 100 150;
+  --c-sky-strong: 10 70 104;
+  --c-amber: 168 96 8; /* gold you can read as text on paper */
+  --c-amber-strong: 116 62 10;
   color-scheme: light;
 }
 
@@ -43,16 +55,54 @@
   --bad: 255 84 84;
   --bad-strong: 185 40 40;
   --gold: 250 204 21;
-  --gold-ink: 250 204 21;      /* bright gold already reads on black */
   --flame: 255 140 30;
-  --flame-ink: 255 140 30;
   --codi-screen: 4 18 9;       /* dark terminal screen */
   --codi-eye: 74 222 128;      /* glowing green eyes */
   --codi-shine: 32 58 40;
+  /* brighter accents for a black background (black text reads on every one) */
+  --c-violet: 167 139 250;
+  --c-violet-strong: 109 40 217;
+  --c-pink: 244 114 182;
+  --c-pink-strong: 190 24 93;
+  --c-orange: 251 146 60;
+  --c-orange-strong: 194 65 12;
+  --c-teal: 45 212 191;
+  --c-teal-strong: 15 118 110;
+  --c-sky: 56 189 248;
+  --c-sky-strong: 3 105 161;
+  --c-amber: 250 204 21;
+  --c-amber-strong: 161 98 7;
   color-scheme: dark;
 }
 
+/*
+ * Re-colour a whole area: put .tint-violet (etc.) on a wrapper and everything inside that uses
+ * "primary" (buttons, nodes, banners, progress bars, active nav pills) takes that colour instead.
+ */
+.tint-violet { --primary: var(--c-violet); --primary-strong: var(--c-violet-strong); }
+.tint-pink { --primary: var(--c-pink); --primary-strong: var(--c-pink-strong); }
+.tint-orange { --primary: var(--c-orange); --primary-strong: var(--c-orange-strong); }
+.tint-teal { --primary: var(--c-teal); --primary-strong: var(--c-teal-strong); }
+.tint-sky { --primary: var(--c-sky); --primary-strong: var(--c-sky-strong); }
+.tint-gold { --primary: var(--c-amber); --primary-strong: var(--c-amber-strong); }
+.tint-red { --primary: var(--bad); --primary-strong: var(--bad-strong); }
+
 html, body { min-height: 100%; }
+
+/* soft colour glow behind the page (fixed, so it doesn't repaint while scrolling) */
+body {
+  /* light: flat warm paper (no rainbow blobs) with the faintest top light */
+  background-image: radial-gradient(60rem 26rem at 50% -8rem, rgb(255 255 255 / 0.7), transparent 70%);
+  background-attachment: fixed;
+}
+.dark body {
+  background-attachment: fixed;
+  background-image:
+    radial-gradient(42rem 30rem at 0% 0%, rgb(var(--primary) / 0.10), transparent 70%),
+    radial-gradient(36rem 28rem at 100% 0%, rgb(var(--c-violet) / 0.09), transparent 70%),
+    radial-gradient(40rem 30rem at 100% 100%, rgb(var(--c-teal) / 0.08), transparent 70%),
+    radial-gradient(36rem 28rem at 0% 100%, rgb(var(--c-sky) / 0.06), transparent 70%);
+}
 
 /*
  * Big-screen scaling. Everything is sized in rem, so stepping up the root size scales the whole UI
@@ -64,6 +114,10 @@ html { font-size: 100%; }
 @media (min-width: 2400px) { html { font-size: 125%; } }     /* 20px - QHD 2560x1440 */
 @media (min-width: 3200px) { html { font-size: 150%; } }     /* 24px - 4K at 100% scaling */
 html { -webkit-tap-highlight-color: transparent; scroll-behavior: smooth; }
+/* Lenis (eased scrolling on the landing page) needs the browser's own smooth-scroll switched off while it runs */
+html.lenis, html.lenis body { height: auto; }
+.lenis.lenis-smooth { scroll-behavior: auto !important; }
+.lenis.lenis-stopped { overflow: hidden; }
 body {
   font-family: var(--font-nunito), ui-rounded, "Segoe UI", system-ui, sans-serif;
   -webkit-font-smoothing: antialiased;
@@ -96,6 +150,9 @@ button, a { touch-action: manipulation; } /* no 300ms tap delay, no double-tap z
   .btn-link { @apply font-extrabold text-primary hover:underline underline-offset-4; }
 
   .card { @apply rounded-3xl border-2 border-line bg-raised; }
+  :root:not(.dark) .card { box-shadow: 0 1px 0 rgb(255 255 255 / 0.8) inset, 0 10px 28px -18px rgb(60 45 20 / 0.28); }
+  /* a card with a coloured top edge in its section's colour (see .tint-*) */
+  .card-accent { border-top-width: 0.3125rem; border-top-color: rgb(var(--primary)); }
   .input {
     @apply w-full rounded-2xl border-2 border-line bg-surface px-4 py-3 text-ink placeholder:text-muted
       focus:border-primary focus:outline-none focus:ring-4 focus:ring-primary/20;

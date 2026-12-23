@@ -8,10 +8,10 @@ from sqlalchemy.orm import Session
 
 from ..config import get_settings
 from ..db import get_db
-from ..models import Exercise, TestAttempt, User
+from ..models import Contest, ContestEntry, Exercise, TestAttempt, User
 from ..security.deps import get_current_user
 from ..security.ratelimit import check
-from ..services import ai_tutor
+from ..services import ai_tutor, catalog
 
 router = APIRouter(prefix="/api/ai", tags=["ai"])
 
@@ -19,6 +19,7 @@ router = APIRouter(prefix="/api/ai", tags=["ai"])
 class HintIn(BaseModel):
     exercise_id: int
     attempt: str | None = Field(None, max_length=2000)
+    level: int = Field(1, ge=1, le=3)  # 1 = a nudge, 2 = narrows it down, 3 = nearly the answer
 
 
 @router.post("/hint")
@@ -27,13 +28,13 @@ async def get_hint(body: HintIn, user: Annotated[User, Depends(get_current_user)
     allowed, retry = check(f"ai:u{user.id}", get_settings().rate_limit_ai_per_hour, 3600)
     if not allowed:
         raise HTTPException(429, "Hint limit reached for this hour. Try solving it on your own!", headers={"Retry-After": str(retry)})
-    ex = db.get(Exercise, body.exercise_id)
+    ex = catalog.exercise(db, body.exercise_id)
     if ex is None:
         raise HTTPException(404, "Exercise not found")
     if _in_open_test(db, user, ex.id):
-        raise HTTPException(403, "Hints aren't available during a test - you've got this!")
-    text, source = await ai_tutor.hint(ex, body.attempt)
-    return {"hint": text, "source": source}
+        raise HTTPException(403, "Hints aren't available during a test or contest - you've got this!")
+    text, source, more = await ai_tutor.hint(ex, body.attempt, body.level)
+    return {"hint": text, "source": source, "level": body.level, "more": more and body.level < 3}
 
 
 @router.get("/status")
@@ -48,4 +49,12 @@ def _in_open_test(db: Session, user: User, exercise_id: int) -> bool:
             TestAttempt.user_id == user.id, TestAttempt.completed_at.is_(None), TestAttempt.started_at >= since
         )
     )
-    return any(exercise_id in ids for ids in open_tests)
+    if any(exercise_id in ids for ids in open_tests):
+        return True
+    # a contest run that is still in progress
+    open_runs = db.scalars(
+        select(Contest.exercise_ids)
+        .join(ContestEntry, ContestEntry.contest_id == Contest.id)
+        .where(ContestEntry.user_id == user.id, ContestEntry.finished_at.is_(None), ContestEntry.started_at >= since)
+    )
+    return any(exercise_id in ids for ids in open_runs)
