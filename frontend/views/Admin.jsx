@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { api } from "@/lib/api";
-import { ErrorNote, Modal, PageTitle, Spinner } from "@/components/ui";
+import { ErrorNote, Icon, Modal, PageTitle, Spinner } from "@/components/ui";
 import { useAuth } from "@/lib/auth";
 
 const TEMPLATE = (unitId) =>
@@ -534,18 +534,122 @@ function EmailCheck() {
   );
 }
 
+const FB_KIND = { bug: "Bug", idea: "Idea", content: "Lesson content", other: "Other" };
+const FB_TONE = { bug: "border-bad text-bad", idea: "border-primary text-primary", content: "border-line text-ink", other: "border-line text-muted" };
+
+function Feedback({ onCounts }) {
+  const [filter, setFilter] = useState("new");
+  const [data, setData] = useState(null);
+  const [error, setError] = useState("");
+  const load = useCallback(() => {
+    setError("");
+    api(`/api/admin/feedback?status=${filter}&limit=200`)
+      .then((d) => {
+        setData(d);
+        onCounts?.(d.counts);
+      })
+      .catch((e) => setError(e.message));
+  }, [filter, onCounts]);
+  useEffect(load, [load]);
+
+  const act = async (id, action) => {
+    setError("");
+    try {
+      if (action === "delete") {
+        if (!window.confirm("Delete this feedback for good?")) return;
+        await api(`/api/admin/feedback/${id}`, { method: "DELETE" });
+      } else {
+        await api(`/api/admin/feedback/${id}/status`, { method: "POST", body: { status: action } });
+      }
+      load();
+    } catch (e) {
+      setError(e.message);
+    }
+  };
+
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-wrap gap-2" role="tablist" aria-label="Filter feedback">
+        {[
+          ["new", "New"],
+          ["read", "Read"],
+          ["done", "Done"],
+          ["all", "All"],
+        ].map(([k, label]) => (
+          <button key={k} role="tab" aria-selected={filter === k} onClick={() => setFilter(k)} className={`chip border-2 ${filter === k ? "border-primary bg-primary/10 text-primary" : "border-line text-muted"}`}>
+            {label}
+            {k !== "all" && data ? ` (${data.counts[k]})` : ""}
+          </button>
+        ))}
+      </div>
+      <ErrorNote>{error}</ErrorNote>
+      {!data ? (
+        <Spinner />
+      ) : data.items.length === 0 ? (
+        <p className="card p-5 text-sm font-semibold text-muted">{filter === "new" ? "No new feedback. You're all caught up." : "Nothing here yet."}</p>
+      ) : (
+        <ul className="space-y-3">
+          {data.items.map((f) => (
+            <li key={f.id} className={`card space-y-2 p-4 ${f.status === "new" ? "card-accent" : ""}`}>
+              <div className="flex flex-wrap items-center gap-2 text-xs font-bold text-muted">
+                <span className={`chip border-2 text-xs ${FB_TONE[f.category] ?? ""}`}>{FB_KIND[f.category] ?? f.category}</span>
+                {f.rating && (
+                  <span className="inline-flex items-center gap-0.5" aria-label={`Rated ${f.rating} out of 5`}>
+                    {Array.from({ length: f.rating }, (_, i) => (
+                      <Icon key={i} name="star" className="h-4 w-4 text-[rgb(var(--c-amber))]" />
+                    ))}
+                  </span>
+                )}
+                {f.page && <span>· {f.page}</span>}
+                <span>· {new Date(f.at).toLocaleString()}</span>
+                <span className="ml-auto uppercase tracking-wider">{f.status}</span>
+              </div>
+              <p className="whitespace-pre-wrap break-words text-sm">{f.message}</p>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-xs text-muted">{f.user ? `${f.user.name} · ${f.user.email}` : "Deleted account"}</span>
+                <div className="flex gap-2">
+                  {f.status !== "read" && (
+                    <button className="btn-ghost px-3 py-1 text-xs" onClick={() => act(f.id, "read")}>
+                      Mark read
+                    </button>
+                  )}
+                  {f.status !== "done" && (
+                    <button className="btn-ghost px-3 py-1 text-xs" onClick={() => act(f.id, "done")}>
+                      Done
+                    </button>
+                  )}
+                  <button className="btn-ghost px-3 py-1 text-xs text-bad" onClick={() => act(f.id, "delete")}>
+                    Delete
+                  </button>
+                </div>
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
 export default function Admin() {
   const [tab, setTab] = useState("content");
+  const [fbCounts, setFbCounts] = useState(null);
+  useEffect(() => {
+    api("/api/admin/feedback?status=new&limit=1")
+      .then((d) => setFbCounts(d.counts))
+      .catch(() => {});
+  }, []);
   useEffect(() => {
     if (new URLSearchParams(window.location.search).has("gmail")) setTab("email"); // back from Google's consent page
   }, []);
   return (
     <div className="tint-red">
-      <PageTitle icon="shield" title="Admin" subtitle="Content, users and the security log." />
+      <PageTitle icon="shield" title="Admin" subtitle="Content, users, feedback and the security log." />
       <div className="mb-6 flex gap-2" role="tablist">
         {[
           ["content", "Content"],
           ["users", "Users"],
+          ["feedback", fbCounts?.new ? `Feedback (${fbCounts.new})` : "Feedback"],
           ["audit", "Security log"],
           ["debug", "Debug mode"],
           ["email", "Email check"],
@@ -557,6 +661,7 @@ export default function Admin() {
       </div>
       {tab === "content" && <Content />}
       {tab === "users" && <Users />}
+      {tab === "feedback" && <Feedback onCounts={setFbCounts} />}
       {tab === "audit" && <Audit />}
       {tab === "debug" && <Debug />}
       {tab === "email" && (
