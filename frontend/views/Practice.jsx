@@ -31,7 +31,7 @@ function Result({ result, onAgain, onDone }) {
   const due = nextDueText(s.next_due_at);
   const cards = [
     { label: "Score", tone: "bg-primary", text: "text-primary", value: `${result.score}/${result.total}` },
-    { label: "XP", tone: "bg-gold", text: "text-gold-ink", value: `+${result.xp_awarded}`, icon: "bolt" },
+    { label: "XP", tone: "bg-gold", text: "text-[rgb(var(--gold-ink))]", value: `+${result.xp_awarded}`, icon: "bolt" },
     { label: "Hearts", tone: "bg-bad", text: "text-bad", value: result.heart_awarded ? "+1" : "Full", icon: "heart" },
   ];
   return (
@@ -41,7 +41,7 @@ function Result({ result, onAgain, onDone }) {
         <motion.div initial={{ scale: 0, rotate: -20 }} animate={{ scale: 1, rotate: 0 }} transition={{ type: "spring", stiffness: 260, damping: 14 }}>
           <Mascot size={150} mood="celebrate" />
         </motion.div>
-        <h1 className="mt-6 text-3xl font-black text-gold-ink sm:text-4xl">Practice complete!</h1>
+        <h1 className="mt-6 text-3xl font-black text-[rgb(var(--gold-ink))] sm:text-4xl">Practice complete!</h1>
         <p className="mt-2 font-semibold text-muted">
           {s.due > 0
             ? `${s.due} item${s.due === 1 ? "" : "s"} still due - another round will lock them in.`

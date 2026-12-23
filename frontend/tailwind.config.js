@@ -24,9 +24,7 @@ module.exports = {
         bad: v("bad"),
         "bad-strong": v("bad-strong"),
         gold: v("gold"),
-        "gold-ink": v("gold-ink"),
         flame: v("flame"),
-        "flame-ink": v("flame-ink"),
       },
       fontFamily: {
         sans: ["var(--font-nunito)", "ui-rounded", '"Segoe UI"', "system-ui", "sans-serif"],
