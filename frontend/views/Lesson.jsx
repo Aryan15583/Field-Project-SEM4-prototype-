@@ -62,7 +62,7 @@ function Combo({ count }) {
       {count >= 3 && (
         <motion.span
           key={count}
-          className="absolute -top-7 left-1/2 whitespace-nowrap text-sm font-black uppercase tracking-wide text-flame"
+          className="absolute -top-7 left-1/2 whitespace-nowrap text-sm font-black uppercase tracking-wide text-flame-ink"
           initial={{ x: "-50%", y: 8, scale: 0.6, opacity: 0 }}
           animate={{ x: "-50%", y: 0, scale: 1, opacity: 1 }}
           exit={{ x: "-50%", opacity: 0 }}
@@ -84,9 +84,9 @@ function Finished({ result, elapsed, accuracy, onContinue }) {
   );
   useEffect(() => sfx.complete(), []);
   const stats = [
-    { label: "Total XP", tone: "bg-gold", text: "text-gold", icon: "bolt", value: <AnimatedNumber value={result.xp_awarded} duration={1} />, prefix: "+" },
+    { label: "Total XP", tone: "bg-gold", text: "text-gold-ink", icon: "bolt", value: <AnimatedNumber value={result.xp_awarded} duration={1} />, prefix: "+" },
     { label: result.perfect ? "Perfect!" : "Accuracy", tone: "bg-primary", text: "text-primary", icon: "target", value: `${accuracy}%` },
-    { label: "Time", tone: "bg-flame", text: "text-flame", icon: "star", value: formatTime(elapsed) },
+    { label: "Time", tone: "bg-flame", text: "text-flame-ink", icon: "star", value: formatTime(elapsed) },
   ];
   return (
     <div className="mx-auto flex min-h-[100dvh] max-w-lg flex-col px-4 pb-8 pt-10 text-center">
@@ -96,7 +96,7 @@ function Finished({ result, elapsed, accuracy, onContinue }) {
           <Mascot size={170} mood="celebrate" />
         </motion.div>
         <motion.h1
-          className="mt-6 text-3xl font-black text-gold sm:text-4xl"
+          className="mt-6 text-3xl font-black text-gold-ink sm:text-4xl"
           initial={{ y: 20, opacity: 0 }}
           animate={{ y: 0, opacity: 1 }}
           transition={{ delay: 0.25, duration: 0.35, ease: EASE }}

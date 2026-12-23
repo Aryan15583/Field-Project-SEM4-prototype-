@@ -115,7 +115,7 @@ export default function QuizRunner({ session, basePath, intro, startLabel, icon 
         <div className="flex-1">
           <ProgressBar value={index + (feedback ? 1 : 0)} max={total} />
         </div>
-        <span className="flex items-center gap-1 text-lg font-black text-gold" aria-label={phase === "intro" ? `${total} questions` : `Question ${index + 1} of ${total}`}>
+        <span className="flex items-center gap-1 text-lg font-black text-gold-ink" aria-label={phase === "intro" ? `${total} questions` : `Question ${index + 1} of ${total}`}>
           <Icon name={icon} className="h-6 w-6" />
           {phase === "intro" ? total : `${index + 1}/${total}`}
         </span>
@@ -131,7 +131,7 @@ export default function QuizRunner({ session, basePath, intro, startLabel, icon 
             current && (
               <motion.div key={current.id} initial={{ opacity: 0, x: 56 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -56 }} transition={{ duration: 0.22, ease: EASE }}>
                 {current.review && (
-                  <p className="mb-3 inline-flex items-center gap-1 rounded-full bg-flame/15 px-3 py-1 text-xs font-black uppercase tracking-wider text-flame">
+                  <p className="mb-3 inline-flex items-center gap-1 rounded-full bg-flame/15 px-3 py-1 text-xs font-black uppercase tracking-wider text-flame-ink">
                     <Icon name="flame" className="h-4 w-4" /> Review - you missed this before
                   </p>
                 )}

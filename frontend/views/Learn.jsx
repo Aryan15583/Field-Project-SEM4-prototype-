@@ -60,7 +60,7 @@ function SectionHeader({ section, jump, slug }) {
           </p>
         </div>
         <span
-          className={`chip shrink-0 border-2 ${complete ? "border-gold text-gold" : locked ? "border-line text-muted" : "border-primary text-primary"}`}
+          className={`chip shrink-0 border-2 ${complete ? "border-gold text-gold-ink" : locked ? "border-line text-muted" : "border-primary text-primary"}`}
         >
           <Icon
             name={complete ? "check" : locked ? "lock" : "star"}
@@ -113,7 +113,7 @@ function TestNode({ unit, slug, index, isCurrent, open, onToggle, nodeRef }) {
       transition={{ delay: Math.min(index, 10) * 0.04, type: "spring", stiffness: 420, damping: 24 }}
     >
       {isCurrent && !open && (
-        <span className="absolute -top-[3.25rem] z-10 animate-bob whitespace-nowrap rounded-xl border-2 border-line bg-raised px-3 py-1.5 text-sm font-black uppercase tracking-wider text-gold">
+        <span className="absolute -top-[3.25rem] z-10 animate-bob whitespace-nowrap rounded-xl border-2 border-line bg-raised px-3 py-1.5 text-sm font-black uppercase tracking-wider text-gold-ink">
           Chapter test
           <span className="absolute -bottom-[0.4375rem] left-1/2 h-3 w-3 -translate-x-1/2 rotate-45 border-b-2 border-r-2 border-line bg-raised" />
         </span>
@@ -158,7 +158,7 @@ function TestNode({ unit, slug, index, isCurrent, open, onToggle, nodeRef }) {
                 </button>
               ) : (
                 <button
-                  className="btn w-full bg-raised text-gold"
+                  className="btn w-full bg-raised text-gold-ink"
                   style={{ boxShadow: "0 0.25rem 0 rgb(0 0 0 / .18)" }}
                   onClick={() => router.push(`/test?course=${encodeURIComponent(slug)}&unit=${unit.id}`)}
                   autoFocus
@@ -471,7 +471,7 @@ export default function Learn() {
                       slug={path.slug}
                     />
                   )}
-                  {/* sticky unit banner, like Duolingo's section header */}
+                  {/* sticky unit banner: shows the current section while scrolling */}
                   <div
                     className="sticky top-[4.75rem] z-10 mb-14 flex items-center justify-between rounded-2xl bg-primary px-5 py-4 text-on-primary"
                     style={{
@@ -562,7 +562,7 @@ export default function Learn() {
               <h3 className="flex items-center gap-2 font-extrabold">
                 <Icon name="review" className="h-5 w-5 text-flame" /> Practice
               </h3>
-              {practice.due > 0 && <span className="chip border-2 border-flame text-flame">{practice.due} due</span>}
+              {practice.due > 0 && <span className="chip border-2 border-flame text-flame-ink">{practice.due} due</span>}
             </div>
             <p className="mb-4 text-sm font-semibold text-muted">
               {practice.total < 3

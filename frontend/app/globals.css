@@ -10,15 +10,17 @@
   --line: 219 228 245;
   --ink: 10 10 10;
   --muted: 82 91 110;
-  --primary: 29 111 242;
+  --primary: 26 100 219;       /* #1A64DB: 5.0:1 on surface, white text 5.4:1 */
   --primary-strong: 20 83 184;
   --on-primary: 255 255 255;
-  --ok: 29 111 242;
+  --ok: 26 100 219;
   --ok-strong: 20 83 184;
-  --bad: 234 43 43;
+  --bad: 220 38 38;            /* #DC2626: 4.8:1 on white */
   --bad-strong: 178 30 30;
-  --gold: 245 176 11;
-  --flame: 255 122 0;
+  --gold: 245 176 11;          /* fills and icons */
+  --gold-ink: 161 98 7;        /* gold TEXT on light backgrounds: #A16207, 4.9:1 */
+  --flame: 255 122 0;          /* fills and icons */
+  --flame-ink: 194 65 12;      /* flame TEXT on light backgrounds: #C2410C, 5.2:1 */
   --codi-screen: 255 255 255;
   --codi-eye: 10 10 10;
   --codi-shine: 219 228 245;
@@ -41,7 +43,9 @@
   --bad: 255 84 84;
   --bad-strong: 185 40 40;
   --gold: 250 204 21;
+  --gold-ink: 250 204 21;      /* bright gold already reads on black */
   --flame: 255 140 30;
+  --flame-ink: 255 140 30;
   --codi-screen: 4 18 9;       /* dark terminal screen */
   --codi-eye: 74 222 128;      /* glowing green eyes */
   --codi-shine: 32 58 40;

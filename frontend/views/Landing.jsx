@@ -72,7 +72,7 @@ export default function Landing() {
         </div>
         <div className="order-1 text-center md:order-2 md:text-left">
           <h1 className="text-4xl font-black leading-tight md:text-5xl">
-            The free, fun and effective way to <span className="text-primary">learn to code!</span>
+            Learn to code by <span className="text-primary">writing real code</span>, a few minutes a day.
           </h1>
           <p className="mt-4 text-lg text-muted">Short daily lessons, instant feedback and a streak you won't want to break.</p>
 

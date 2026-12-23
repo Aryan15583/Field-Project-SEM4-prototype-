@@ -61,7 +61,7 @@ export default function Daily() {
   return (
     <div className="mx-auto max-w-2xl">
       <div className="mb-6 flex items-center gap-3">
-        <span className="chip bg-gold/15 text-gold">🎯 Daily challenge</span>
+        <span className="chip bg-gold/15 text-gold-ink">🎯 Daily challenge</span>
         <span className="text-sm font-bold text-muted">
           {daily.course} · +{daily.bonus_xp} XP · one attempt
         </span>

@@ -54,7 +54,7 @@ export default function PracticeHub() {
         <>
           <div className="card p-5">
             <div className="grid grid-cols-3 gap-3">
-              <Stat value={all.due} label="Due now" tone="text-flame" />
+              <Stat value={all.due} label="Due now" tone="text-flame-ink" />
               <Stat value={all.mistakes} label="Mistakes" tone="text-bad" />
               <Stat value={`${all.strong}/${all.total}`} label="Strong" tone="text-primary" />
             </div>
