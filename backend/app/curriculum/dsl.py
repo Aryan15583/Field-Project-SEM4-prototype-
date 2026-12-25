@@ -78,7 +78,7 @@ def start_unit(number, title, *lessons):
 
 
 def section(name, *units):
-    """Groups units into a path section (Beginner / Intermediate / Advanced), like Duolingo."""
+    """Groups units into a path section (Beginner / Intermediate / Advanced)."""
     return [{**u, "section": name} for u in units]
 
 

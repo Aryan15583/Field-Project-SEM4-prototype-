@@ -23,7 +23,7 @@ export function usePasteGuard() {
     setBlocked((n) => n + 1);
   };
   const note = blocked ? (
-    <p role="status" className="mt-2 text-sm font-bold text-gold">
+    <p role="status" className="mt-2 text-sm font-bold text-[rgb(var(--c-amber))]">
       Pasting is turned off here - type it out yourself, that's how it sticks!
     </p>
   ) : null;
@@ -196,7 +196,7 @@ export function AnimatedNumber({ value, duration = 0.6 }) {
 }
 
 export function StatPill({ icon, value, tone, label, infinite = false }) {
-  const tones = { flame: "bg-flame/10 text-flame", bad: "bg-bad/10 text-bad", primary: "bg-primary/10 text-primary", gold: "bg-gold/10 text-gold" };
+  const tones = { flame: "bg-flame/10 text-[rgb(var(--c-orange))]", bad: "bg-bad/10 text-bad", primary: "bg-primary/10 text-primary", gold: "bg-gold/10 text-[rgb(var(--c-amber))]" };
   return (
     <span className={`chip ${tones[tone]}`} title={label} aria-label={`${label}: ${infinite ? "unlimited" : value}`}>
       <motion.span key={value} initial={{ scale: 1.35 }} animate={{ scale: 1 }} transition={{ type: "spring", stiffness: 500, damping: 15 }}>

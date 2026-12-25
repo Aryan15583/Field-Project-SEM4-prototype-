@@ -330,7 +330,7 @@ class ContestEntry(Base):
 
 
 class Follow(Base):
-    """One-way follow (like Duolingo friends): the follower sees the followee in their friends league."""
+    """One-way follow: the follower sees the followee in their friends league."""
 
     __tablename__ = "follows"
     __table_args__ = (UniqueConstraint("follower_id", "followee_id"),)

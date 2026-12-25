@@ -65,7 +65,7 @@ function SectionHeader({ section, jump, slug }) {
           </p>
         </div>
         <span
-          className={`chip shrink-0 border-2 ${complete ? "border-gold text-gold" : locked ? "border-line text-muted" : "border-primary text-primary"}`}
+          className={`chip shrink-0 border-2 ${complete ? "border-gold text-[rgb(var(--gold-ink))]" : locked ? "border-line text-muted" : "border-primary text-primary"}`}
         >
           <Icon
             name={complete ? "check" : locked ? "lock" : "star"}
@@ -118,7 +118,7 @@ function TestNode({ unit, slug, index, isCurrent, open, onToggle, nodeRef }) {
       transition={{ delay: Math.min(index, 10) * 0.04, type: "spring", stiffness: 420, damping: 24 }}
     >
       {isCurrent && !open && (
-        <span className="absolute -top-[3.25rem] z-10 animate-bob whitespace-nowrap rounded-xl border-2 border-line bg-raised px-3 py-1.5 text-sm font-black uppercase tracking-wider text-gold">
+        <span className="absolute -top-[3.25rem] z-10 animate-bob whitespace-nowrap rounded-xl border-2 border-line bg-raised px-3 py-1.5 text-sm font-black uppercase tracking-wider text-[rgb(var(--gold-ink))]">
           Chapter test
           <span className="absolute -bottom-[0.4375rem] left-1/2 h-3 w-3 -translate-x-1/2 rotate-45 border-b-2 border-r-2 border-line bg-raised" />
         </span>
@@ -163,7 +163,7 @@ function TestNode({ unit, slug, index, isCurrent, open, onToggle, nodeRef }) {
                 </button>
               ) : (
                 <button
-                  className="btn w-full bg-raised text-gold"
+                  className="btn w-full bg-raised text-[rgb(var(--gold-ink))]"
                   style={{ boxShadow: "0 0.25rem 0 rgb(0 0 0 / .18)" }}
                   onClick={() => router.push(`/test?course=${encodeURIComponent(slug)}&unit=${unit.id}`)}
                   autoFocus
@@ -580,7 +580,7 @@ export default function Learn() {
                 (sec) => sec.units[0] === unit,
               );
               return (
-                // every unit has its own colour, like Duolingo (re-colours its banner, nodes and bubbles)
+                // every unit has its own colour (re-colours its banner, nodes and bubbles)
                 <section key={unit.id} className={`mb-14 ${UNIT_TINTS[ui % UNIT_TINTS.length]}`}>
                   {startsSection && (
                     <SectionHeader
@@ -589,7 +589,7 @@ export default function Learn() {
                       slug={path.slug}
                     />
                   )}
-                  {/* sticky unit banner, like Duolingo's section header */}
+                  {/* sticky unit banner: shows the current section while scrolling */}
                   <div
                     className="sticky top-[4.75rem] z-10 mb-14 flex items-center justify-between rounded-2xl bg-primary px-5 py-4 text-on-primary"
                     style={{
@@ -729,7 +729,7 @@ export default function Learn() {
               <h3 className="flex items-center gap-3 font-extrabold">
                 <IconTile icon="review" size="sm" /> Practice
               </h3>
-              {practice.due > 0 && <span className="chip border-2 border-flame text-flame">{practice.due} due</span>}
+              {practice.due > 0 && <span className="chip border-2 border-flame text-[rgb(var(--flame-ink))]">{practice.due} due</span>}
             </div>
             <p className="mb-4 text-sm font-semibold text-muted">
               {practice.total < 3
