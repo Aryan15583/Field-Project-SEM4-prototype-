@@ -359,8 +359,9 @@ function Debug() {
         <span>
           <span className="label block">{user.debug ? "Debug mode is ON" : "Debug mode is off"}</span>
           <span className="text-sm font-semibold text-muted">
-            Every lesson, test and certificate is open, hearts never run out, and XP and streak show as ∞. Nothing is saved: your real
-            progress, XP and streak stay exactly as they are.
+            Every lesson, test, certificate and achievement is unlocked, practice is open in every course, you are shown in the top
+            league (Petabyte) with today&apos;s quests done and full streak freezes, hearts never run out, and XP and streak show as ∞.
+            Nothing is saved: your real progress, XP, streak, achievements and league stay exactly as they are.
           </span>
         </span>
         <input type="checkbox" className="peer sr-only" checked={!!user.debug} disabled={busy} onChange={(e) => toggle(e.target.checked)} />

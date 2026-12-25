@@ -65,7 +65,7 @@ def overview(user: CurrentUser, db: DB):
 @router.post("/start", dependencies=[Depends(limit("practice_start", 20))])
 def start(body: StartIn, user: CurrentUser, db: DB):
     course_id = _course_id(db, body.course)
-    questions = review.pick(db, user, course_id)
+    questions = review.pick(db, user, course_id, debug=gamification.debug_active(user))
     if len(questions) < review.MIN_SESSION:
         raise HTTPException(409, "Nothing to practise yet - finish a lesson first, and your mistakes will show up here.")
     due = {e.id for e in questions} & set(
@@ -103,7 +103,8 @@ def answer(attempt_id: str, body: AnswerIn, user: CurrentUser, db: DB):
         raise HTTPException(409, "You've already answered this question")
     ex = db.get(Exercise, body.exercise_id)
     correct = grading.grade(ex, body.value())
-    review.record(db, user, ex, correct, practice=True)
+    if not gamification.debug_active(user):  # debug mode saves no review progress
+        review.record(db, user, ex, correct, practice=True)
     attempt.results = {**attempt.results, key: correct}
     if correct:
         quests.progress(db, user, "correct")
@@ -138,7 +139,7 @@ def complete(attempt_id: str, user: CurrentUser, db: DB):
         user.hearts += 1  # practice is how you earn hearts back
         attempt.heart_awarded = True
     quests.progress(db, user, "practice")
-    new_badges = gamification.check_badges(db, user, practice=True)
+    new_badges = [] if gamification.debug_active(user) else gamification.check_badges(db, user, practice=True)
     db.commit()
     return {
         "score": score, "total": total, "xp_awarded": attempt.xp_awarded, "heart_awarded": attempt.heart_awarded,

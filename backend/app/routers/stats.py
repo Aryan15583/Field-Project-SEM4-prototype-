@@ -46,6 +46,9 @@ def stats(user: CurrentUser, db: DB):
         .group_by(Course.title)
     ).all()
     earned = {b.badge: b.earned_at for b in user.badges}
+    if gamification.debug_active(user):  # debug mode: every achievement shown as earned (nothing is saved)
+        now = datetime.now(timezone.utc)
+        earned = {k: earned.get(k, now) for k in gamification.BADGES}
     return {
         "xp_by_day": [{"day": d.strftime("%b %d"), "xp": xp} for d, xp in per_day.items()],
         "lessons_by_course": [{"course": title, "lessons": n} for title, n in per_course],

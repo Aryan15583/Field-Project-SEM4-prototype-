@@ -98,7 +98,10 @@ def tier_info(index: int) -> dict:
 
 def board(db: Session, user: User) -> dict:
     """This week's race in the learner's tier: everyone in it who has XP this week, plus the learner."""
-    tier = min(max(user.league_tier or 0, 0), TOP)
+    debug = gamification.debug_active(user)
+    # debug mode: shown in the top tier with the whole ladder unlocked (league_tier itself is not changed,
+    # so the admin never appears in anyone else's Petabyte race)
+    tier = TOP if debug else min(max(user.league_tier or 0, 0), TOP)
     start = social.week_start()
     xp = _week_xp(db, start)
     members = list(db.scalars(select(User).where(User.league_tier == tier, User.id.in_(set(xp) | {user.id}), User.is_active.is_(True))))
@@ -129,7 +132,8 @@ def board(db: Session, user: User) -> dict:
         "promote": PROMOTE if tier < TOP else 0,
         "demote": DEMOTE if demotes else 0,
         "entries": entries,
-        "last_result": last_result(db, user),
+        "last_result": None if debug else last_result(db, user),
+        "debug": debug,
     }
 
 
