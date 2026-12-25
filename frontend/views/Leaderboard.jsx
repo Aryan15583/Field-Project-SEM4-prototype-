@@ -1,15 +1,91 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useState } from "react";
+import { Fragment, useCallback, useEffect, useState } from "react";
 import { api } from "@/lib/api";
 import { ErrorNote, Icon, nameTint, PageTitle, Spinner } from "@/components/ui";
 
 const MEDALS = ["🥇", "🥈", "🥉"];
 const TABS = [
+  ["league", "My league"],
   ["global", "Everyone"],
   ["friends", "Friends"],
 ];
+// one colour per tier, Byte -> Petabyte
+const TIER_TINTS = ["tint-orange", "tint-sky", "tint-gold", "tint-teal", "tint-violet", "tint-pink"];
+
+function TierBadge({ index, name, size = "h-12 w-12 text-base" }) {
+  return (
+    <span className={`${TIER_TINTS[index] ?? ""} grid ${size} shrink-0 place-items-center rounded-2xl bg-primary font-black text-on-primary shadow-[0_3px_0_rgb(var(--primary-strong))]`} aria-hidden="true">
+      {name.slice(0, name === "Byte" ? 1 : 2).toUpperCase()}
+    </span>
+  );
+}
+
+/** Your tier, the ladder of all tiers, and how many move up / down this week. */
+function TierCard({ league }) {
+  const { tier, tiers, promote, demote } = league;
+  return (
+    <div className={`${TIER_TINTS[tier.index] ?? ""} card card-accent space-y-4 p-5`}>
+      <div className="flex items-center gap-4">
+        <TierBadge index={tier.index} name={tier.name} />
+        <div className="min-w-0">
+          <p className="text-xs font-black uppercase tracking-widest text-muted">Your league</p>
+          <h2 className="text-2xl font-black text-primary">{tier.name}</h2>
+          <p className="text-sm font-semibold text-muted">
+            {promote ? `Top ${promote} move up to ${tier.next}` : "The top league - stay in it!"}
+            {demote ? ` · bottom ${demote} drop to ${tier.prev}` : ""}
+          </p>
+        </div>
+      </div>
+      <ol className="flex items-center gap-1" aria-label="League tiers">
+        {tiers.map((name, i) => (
+          <li key={name} className="flex flex-1 flex-col items-center gap-1" aria-current={i === tier.index ? "step" : undefined}>
+            <span className={`h-2 w-full rounded-full ${i <= tier.index ? `${TIER_TINTS[i]} bg-primary` : "bg-line"}`} />
+            <span className={`hidden text-[0.65rem] font-bold sm:block ${i === tier.index ? "text-ink" : "text-muted"}`}>{name}</span>
+          </li>
+        ))}
+      </ol>
+    </div>
+  );
+}
+
+/** How last week ended: promoted, held on, or dropped. Shown until dismissed (once per week). */
+function LastResult({ result }) {
+  const key = `cg_league_seen_${result.week}`;
+  const [hidden, setHidden] = useState(true);
+  useEffect(() => {
+    try {
+      setHidden(localStorage.getItem(key) === "1");
+    } catch {
+      setHidden(false);
+    }
+  }, [key]);
+  if (hidden) return null;
+  const text =
+    result.outcome === "up"
+      ? `You finished #${result.rank} last week and moved up to ${result.to}!`
+      : result.outcome === "down"
+        ? `You finished #${result.rank} last week and dropped to ${result.to}. Win it back this week!`
+        : `You finished #${result.rank} last week and stayed in ${result.to}.`;
+  const close = () => {
+    setHidden(true);
+    try {
+      localStorage.setItem(key, "1");
+    } catch {
+      /* ignore */
+    }
+  };
+  return (
+    <div role="status" className="card flex items-center gap-3 p-4">
+      <span className="text-2xl" aria-hidden="true">{result.outcome === "up" ? "🎉" : result.outcome === "down" ? "💪" : "👍"}</span>
+      <p className="flex-1 text-sm font-bold">{text}</p>
+      <button type="button" className="btn-ghost px-3 py-1 text-xs" onClick={close}>
+        OK
+      </button>
+    </div>
+  );
+}
 
 function Avatar({ name, url, size = "h-10 w-10" }) {
   if (url) return <img src={url} alt="" referrerPolicy="no-referrer" className={`${size} rounded-full object-cover`} />;
@@ -19,12 +95,24 @@ function Avatar({ name, url, size = "h-10 w-10" }) {
 /** "ABCD2345" -> "ABCD-2345": easier to read out or type. */
 const pretty = (code) => (code ? `${code.slice(0, 4)}-${code.slice(4)}` : "");
 
+function ZoneLine({ children, tone }) {
+  return (
+    <li className={`flex items-center gap-2 px-4 py-1.5 text-xs font-black uppercase tracking-widest sm:px-5 ${tone}`} aria-hidden="true">
+      {children}
+    </li>
+  );
+}
+
 function Board({ entries, scope, onFollow }) {
   if (entries.length === 0) return <p className="card p-8 text-center text-muted">No XP earned this week yet - be the first!</p>;
+  const lastUp = entries.findLastIndex((e) => e.zone === "up");
+  const firstDown = entries.findIndex((e) => e.zone === "down");
   return (
     <ol className="card divide-y-2 divide-line overflow-hidden">
-      {entries.map((e) => (
-        <li key={e.code} className={`flex items-center gap-3 px-4 py-3 sm:gap-4 sm:px-5 ${e.me ? "bg-primary/10" : ""}`}>
+      {entries.map((e, i) => (
+        <Fragment key={e.code}>
+        {i === firstDown && <ZoneLine tone="bg-bad/10 text-bad">▼ Demotion zone</ZoneLine>}
+        <li className={`flex items-center gap-3 px-4 py-3 sm:gap-4 sm:px-5 ${e.me ? "bg-primary/10" : ""}`}>
           <span className="w-8 shrink-0 text-center text-lg font-black text-muted">{MEDALS[e.rank - 1] || e.rank}</span>
           <Avatar name={e.name} url={e.avatar_url} />
           <span className="min-w-0 flex-1">
@@ -37,13 +125,16 @@ function Board({ entries, scope, onFollow }) {
               </span>
             )}
           </span>
-          {scope === "global" && !e.me && !e.following && (
+          {scope !== "friends" && !e.me && !e.following && (
             <button className="chip shrink-0 border-2 border-line text-xs text-primary hover:bg-surface" onClick={() => onFollow(e.code)} aria-label={`Follow ${e.name}`}>
               + Follow
             </button>
           )}
           <span className="shrink-0 font-black text-muted">{e.xp} XP</span>
+          {e.zone && <span className="sr-only">{e.zone === "up" ? "(promotion zone)" : "(demotion zone)"}</span>}
         </li>
+        {i === lastUp && <ZoneLine tone="bg-primary/10 text-primary">▲ Promotion zone above</ZoneLine>}
+        </Fragment>
       ))}
     </ol>
   );
@@ -165,16 +256,23 @@ function Friends({ friends, onFollow, onUnfollow }) {
 }
 
 export default function Leaderboard() {
-  const [scope, setScope] = useState("global");
+  const [scope, setScope] = useState("league");
   const [boards, setBoards] = useState({});
+  const [league, setLeague] = useState(null);
   const [friends, setFriends] = useState(null);
   const [invite, setInvite] = useState(null);
   const [error, setError] = useState("");
 
   const load = useCallback(async () => {
     try {
-      const [g, f, fr] = await Promise.all([api("/api/leaderboard"), api("/api/leaderboard?scope=friends"), api("/api/friends")]);
-      setBoards({ global: g.entries, friends: f.entries });
+      const [l, g, f, fr] = await Promise.all([
+        api("/api/leaderboard?scope=league"),
+        api("/api/leaderboard"),
+        api("/api/leaderboard?scope=friends"),
+        api("/api/friends"),
+      ]);
+      setLeague(l);
+      setBoards({ league: l.entries, global: g.entries, friends: f.entries });
       setFriends(fr);
     } catch (e) {
       setError(e.message);
@@ -249,6 +347,8 @@ export default function Leaderboard() {
 
       <div className="space-y-4">
         {invite && <InviteCard invite={invite} onFollow={follow} onDone={inviteDone} />}
+        {scope === "league" && league?.last_result && <LastResult result={league.last_result} />}
+        {scope === "league" && league && <TierCard league={league} />}
         <Board entries={boards[scope] || []} scope={scope} onFollow={(c) => follow(c).catch((e) => setError(e.message))} />
         {scope === "friends" && <Friends friends={friends} onFollow={follow} onUnfollow={unfollow} />}
       </div>

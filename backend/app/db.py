@@ -104,6 +104,7 @@ _ADDED_COLUMNS = {
         "streak_freezes": "INTEGER DEFAULT 1",  # every existing learner starts with one freeze
         "last_freeze_used_on": "DATE",
         "quest_bonus_on": "DATE",
+        "league_tier": "INTEGER DEFAULT 0",
     },
 }
 
