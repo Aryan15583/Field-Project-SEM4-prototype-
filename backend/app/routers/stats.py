@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 from ..db import get_db
 from ..models import Course, Lesson, Unit, User, UserLesson, XpEvent
 from ..schemas import me_out
+from ..services import quests
 from ..security.deps import get_current_user
 from ..services import gamification, social
 
@@ -54,6 +55,14 @@ def stats(user: CurrentUser, db: DB):
         ],
         "lessons_completed": sum(n for _, n in per_course),
     }
+
+
+@router.get("/quests")
+def daily_quests(user: CurrentUser, db: DB):
+    """Today's three quests, the all-done bonus, and the learner's streak freezes."""
+    data = quests.public(db, user)
+    db.commit()  # (the first call of the day creates the quests)
+    return data
 
 
 @router.get("/leaderboard")

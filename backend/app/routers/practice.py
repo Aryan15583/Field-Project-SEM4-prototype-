@@ -17,7 +17,7 @@ from ..models import Course, Exercise, PracticeAttempt, ReviewItem, User, XpEven
 from ..schemas import public_exercise
 from ..security.deps import get_current_user
 from ..security.ratelimit import limit
-from ..services import gamification, grading, review
+from ..services import gamification, grading, quests, review
 from .learn import AnswerIn
 
 router = APIRouter(prefix="/api/practice", tags=["practice"])
@@ -105,6 +105,8 @@ def answer(attempt_id: str, body: AnswerIn, user: CurrentUser, db: DB):
     correct = grading.grade(ex, body.value())
     review.record(db, user, ex, correct, practice=True)
     attempt.results = {**attempt.results, key: correct}
+    if correct:
+        quests.progress(db, user, "correct")
     db.commit()
     return {
         "correct": correct, "correct_answer": grading.reveal(ex), "explanation": ex.explanation,
@@ -135,6 +137,7 @@ def complete(attempt_id: str, user: CurrentUser, db: DB):
     if user.hearts < get_settings().max_hearts:
         user.hearts += 1  # practice is how you earn hearts back
         attempt.heart_awarded = True
+    quests.progress(db, user, "practice")
     new_badges = gamification.check_badges(db, user, practice=True)
     db.commit()
     return {

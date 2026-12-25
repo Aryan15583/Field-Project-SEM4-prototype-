@@ -100,6 +100,9 @@ _ADDED_COLUMNS = {
         "reminder_emails": "BOOLEAN DEFAULT TRUE",
         "last_reminder_on": "DATE",
         "debug_mode": "BOOLEAN DEFAULT FALSE",
+        "streak_freezes": "INTEGER DEFAULT 1",  # every existing learner starts with one freeze
+        "last_freeze_used_on": "DATE",
+        "quest_bonus_on": "DATE",
     },
 }
 

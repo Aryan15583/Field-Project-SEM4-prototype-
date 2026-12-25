@@ -52,7 +52,13 @@ export function UserStats() {
           DEBUG
         </span>
       )}
-      <StatPill icon="flame" value={user.streak} tone="flame" label="Day streak" infinite={user.debug} />
+      <StatPill
+        icon="flame"
+        value={user.streak}
+        tone="flame"
+        label={user.streak_freezes ? `Day streak (${user.streak_freezes} streak freeze${user.streak_freezes > 1 ? "s" : ""} ready)` : "Day streak"}
+        infinite={user.debug}
+      />
       <StatPill icon="bolt" value={user.xp_total} tone="gold" label="Total XP" infinite={user.debug} />
       <StatPill icon="heart" value={user.hearts} tone="bad" label="Hearts" infinite={user.debug} />
     </div>
