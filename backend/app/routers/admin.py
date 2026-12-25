@@ -381,19 +381,30 @@ class FeedbackStatusIn(BaseModel):
     status: Literal["new", "read", "done"]
 
 
+class FeedbackFlagsIn(BaseModel):
+    starred: bool | None = None
+    bookmarked: bool | None = None
+
+
 def _feedback_out(f: Feedback, u: User | None) -> dict:
     return {"id": f.id, "category": f.category, "rating": f.rating, "message": f.message, "page": f.page, "status": f.status,
-            "at": f.created_at.isoformat(), "user": {"id": u.id, "name": u.name, "email": u.email} if u else None}
+            "starred": bool(f.starred), "bookmarked": bool(f.bookmarked), "at": f.created_at.isoformat(), "user": {"id": u.id, "name": u.name, "email": u.email} if u else None}
 
 
 @router.get("/feedback")
-def feedback_list(_: Admin, db: DB, status: Literal["all", "new", "read", "done"] = "all", limit: int = Query(200, ge=1, le=500)):
+def feedback_list(_: Admin, db: DB, status: Literal["all", "new", "read", "done", "starred", "bookmarked"] = "all", limit: int = Query(200, ge=1, le=500)):
     query = select(Feedback, User).join(User, User.id == Feedback.user_id, isouter=True).order_by(Feedback.id.desc()).limit(limit)
-    if status != "all":
+    if status == "starred":
+        query = query.where(Feedback.starred.is_(True))
+    elif status == "bookmarked":
+        query = query.where(Feedback.bookmarked.is_(True))
+    elif status != "all":
         query = query.where(Feedback.status == status)
     counts = dict(db.execute(select(Feedback.status, func.count()).group_by(Feedback.status)).all())
-    return {"items": [_feedback_out(f, u) for f, u in db.execute(query).all()],
-            "counts": {k: counts.get(k, 0) for k in ("new", "read", "done")}}
+    counts = {k: counts.get(k, 0) for k in ("new", "read", "done")}
+    counts["starred"] = db.scalar(select(func.count()).select_from(Feedback).where(Feedback.starred.is_(True))) or 0
+    counts["bookmarked"] = db.scalar(select(func.count()).select_from(Feedback).where(Feedback.bookmarked.is_(True))) or 0
+    return {"items": [_feedback_out(f, u) for f, u in db.execute(query).all()], "counts": counts}
 
 
 @router.post("/feedback/{feedback_id}/status")
@@ -406,6 +417,21 @@ def feedback_status(feedback_id: int, body: FeedbackStatusIn, request: Request, 
         audit(db, request, "admin_feedback_status", admin.id, f"id={feedback_id} status={body.status}")
     db.commit()
     return {"ok": True, "status": fb.status}
+
+
+@router.post("/feedback/{feedback_id}/flags")
+def feedback_flags(feedback_id: int, body: FeedbackFlagsIn, request: Request, admin: Admin, db: DB):
+    changes = body.model_dump(exclude_none=True)
+    if not changes:
+        raise HTTPException(422, "Nothing to change")
+    fb = db.get(Feedback, feedback_id)
+    if fb is None:
+        raise HTTPException(404, "Feedback not found")
+    for name, value in changes.items():
+        setattr(fb, name, value)
+    audit(db, request, "admin_feedback_flags", admin.id, f"id={feedback_id} " + " ".join(f"{k}={v}" for k, v in changes.items()))
+    db.commit()
+    return {"ok": True, "starred": bool(fb.starred), "bookmarked": bool(fb.bookmarked)}
 
 
 @router.delete("/feedback/{feedback_id}")

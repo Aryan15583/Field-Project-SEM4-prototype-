@@ -567,6 +567,20 @@ function Feedback({ onCounts }) {
     }
   };
 
+  // Star (important) and bookmark (saved for later): flip it on screen at once, then save; undo if saving fails.
+  const toggle = async (f, flag) => {
+    const value = !f[flag];
+    setError("");
+    setData((d) => ({ ...d, items: d.items.map((x) => (x.id === f.id ? { ...x, [flag]: value } : x)) }));
+    try {
+      await api(`/api/admin/feedback/${f.id}/flags`, { method: "POST", body: { [flag]: value } });
+      load(); // refresh counts, and drop the item if it no longer matches the Starred/Bookmarked filter
+    } catch (e) {
+      setError(e.message);
+      setData((d) => ({ ...d, items: d.items.map((x) => (x.id === f.id ? { ...x, [flag]: !value } : x)) }));
+    }
+  };
+
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap gap-2" role="tablist" aria-label="Filter feedback">
@@ -574,6 +588,8 @@ function Feedback({ onCounts }) {
           ["new", "New"],
           ["read", "Read"],
           ["done", "Done"],
+          ["starred", "Starred"],
+          ["bookmarked", "Bookmarked"],
           ["all", "All"],
         ].map(([k, label]) => (
           <button key={k} role="tab" aria-selected={filter === k} onClick={() => setFilter(k)} className={`chip border-2 ${filter === k ? "border-primary bg-primary/10 text-primary" : "border-line text-muted"}`}>
@@ -586,7 +602,13 @@ function Feedback({ onCounts }) {
       {!data ? (
         <Spinner />
       ) : data.items.length === 0 ? (
-        <p className="card p-5 text-sm font-semibold text-muted">{filter === "new" ? "No new feedback. You're all caught up." : "Nothing here yet."}</p>
+        <p className="card p-5 text-sm font-semibold text-muted">{filter === "new"
+            ? "No new feedback. You're all caught up."
+            : filter === "starred"
+              ? "Nothing starred yet. Star the feedback that matters most."
+              : filter === "bookmarked"
+                ? "Nothing bookmarked yet. Bookmark feedback to come back to it later."
+                : "Nothing here yet."}</p>
       ) : (
         <ul className="space-y-3">
           {data.items.map((f) => (
@@ -603,6 +625,26 @@ function Feedback({ onCounts }) {
                 {f.page && <span>· {f.page}</span>}
                 <span>· {new Date(f.at).toLocaleString()}</span>
                 <span className="ml-auto uppercase tracking-wider">{f.status}</span>
+                <button
+                  type="button"
+                  onClick={() => toggle(f, "starred")}
+                  aria-pressed={f.starred}
+                  aria-label={f.starred ? "Remove star" : "Star"}
+                  title={f.starred ? "Remove star" : "Star (important)"}
+                  className="grid h-8 w-8 place-items-center rounded-lg hover:bg-line/60 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/30"
+                >
+                  <Icon name="star" className={`h-5 w-5 transition-colors ${f.starred ? "text-[rgb(var(--c-amber))]" : "text-muted"}`} />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => toggle(f, "bookmarked")}
+                  aria-pressed={f.bookmarked}
+                  aria-label={f.bookmarked ? "Remove bookmark" : "Bookmark"}
+                  title={f.bookmarked ? "Remove bookmark" : "Bookmark (save for later)"}
+                  className="grid h-8 w-8 place-items-center rounded-lg hover:bg-line/60 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/30"
+                >
+                  <Icon name="bookmark" className={`h-5 w-5 transition-colors ${f.bookmarked ? "text-primary" : "text-muted"}`} />
+                </button>
               </div>
               <p className="whitespace-pre-wrap break-words text-sm">{f.message}</p>
               <div className="flex flex-wrap items-center justify-between gap-2">
