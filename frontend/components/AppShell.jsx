@@ -5,6 +5,7 @@ import { motion } from "motion/react";
 import { usePathname } from "next/navigation";
 import { useAuth } from "@/lib/auth";
 import { usePwa } from "@/lib/pwa";
+import CourseSwitcher from "./CourseSwitcher";
 import { Icon, Logo, StatPill, ThemeToggle } from "./ui";
 
 // each section has its own colour (a .tint-* class re-colours "primary" inside it - see globals.css)
@@ -106,6 +107,7 @@ export default function AppShell({ children }) {
           <Logo compact className="text-xl lg:hidden" />
           <span className="hidden lg:block" />
           <div className="flex items-center gap-2">
+            <CourseSwitcher />
             <UserStats />
             {isAdmin && (
               <Link href="/admin" aria-label="Admin" className="tint-red grid h-10 w-10 place-items-center rounded-xl text-primary hover:bg-surface lg:hidden">
