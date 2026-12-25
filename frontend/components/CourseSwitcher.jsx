@@ -22,8 +22,8 @@ export function AddCourseDialog({ open, onClose, courses, mine, onPick }) {
   const others = (courses || []).filter((c) => !mine.some((m) => m.slug === c.slug));
   return (
     <Modal open={open} onClose={onClose} label="Add a course">
-      <div className="mb-4 flex items-center justify-between">
-        <h2 className="text-xl font-black">Add a course</h2>
+      <div className="mb-3 flex items-center justify-between sm:mb-4">
+        <h2 className="text-lg font-black sm:text-xl">Add a course</h2>
         <button type="button" onClick={onClose} aria-label="Close" className="grid h-9 w-9 place-items-center rounded-xl text-muted hover:bg-surface">
           ✕
         </button>
@@ -31,20 +31,20 @@ export function AddCourseDialog({ open, onClose, courses, mine, onPick }) {
       {others.length === 0 ? (
         <p className="text-sm font-semibold text-muted">You&apos;ve added every course. Impressive!</p>
       ) : (
-        <ul data-lenis-prevent className="max-h-[60vh] space-y-2 overflow-y-auto pr-1">
+        <ul data-lenis-prevent className="max-h-[60vh] space-y-1.5 overflow-y-auto pr-1 sm:space-y-2">
           {others.map((c) => (
             <li key={c.slug}>
               <button
                 type="button"
                 onClick={() => onPick(c.slug)}
-                className="flex w-full items-center gap-3 rounded-2xl border-2 border-line p-3 text-left transition-colors hover:border-primary/40 hover:bg-surface focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/30"
+                className="flex w-full items-center gap-2.5 rounded-2xl border-2 border-line p-2 text-left sm:gap-3 sm:p-3 transition-colors hover:border-primary/40 hover:bg-surface focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/30"
               >
-                <CourseBadge course={c} size="h-11 w-11 text-2xl" />
+                <CourseBadge course={c} size="h-9 w-9 text-xl sm:h-11 sm:w-11 sm:text-2xl" />
                 <span className="min-w-0 flex-1">
-                  <span className="block font-extrabold">{c.title}</span>
+                  <span className="block text-sm font-extrabold sm:text-base">{c.title}</span>
                   <span className="block truncate text-xs font-semibold text-muted">{c.description}</span>
                 </span>
-                <span className="text-xs font-bold text-muted">{c.lessons} lessons</span>
+                <span className="shrink-0 text-xs font-bold text-muted">{c.lessons}<span className="hidden sm:inline"> lessons</span></span>
               </button>
             </li>
           ))}
@@ -64,6 +64,7 @@ export default function CourseSwitcher() {
   const [current, setCurrent] = useState("python");
   const [open, setOpen] = useState(false);
   const [adding, setAdding] = useState(false);
+  const [shift, setShift] = useState(0); // phones: slide the menu so it stays on screen under the button
   const box = useRef(null);
 
   useEffect(() => {
@@ -104,7 +105,15 @@ export default function CourseSwitcher() {
     <div ref={box} className="relative">
       <button
         type="button"
-        onClick={() => setOpen((o) => !o)}
+        onClick={(e) => {
+          const r = e.currentTarget.getBoundingClientRect();
+          const vw = window.innerWidth;
+          const w = Math.min(240, vw - 24);
+          // centred under the button, kept 12px from both screen edges
+          const left = Math.max(12, Math.min(r.left + r.width / 2 - w / 2, vw - w - 12));
+          setShift(left - r.left);
+          setOpen((o) => !o);
+        }}
         aria-haspopup="true"
         aria-expanded={open}
         aria-label={`Course: ${course.title}. Switch or add a course`}
@@ -121,21 +130,22 @@ export default function CourseSwitcher() {
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: -6, scale: 0.98 }}
             transition={{ duration: 0.15 }}
-            className="card fixed inset-x-3 top-[calc(3.75rem+env(safe-area-inset-top))] z-40 p-2 shadow-2xl sm:absolute sm:inset-x-auto sm:right-0 sm:top-full sm:mt-2 sm:w-72"
+            style={{ "--shift": `${shift}px` }}
+            className="card absolute left-[var(--shift)] top-full z-40 mt-2 w-[min(15rem,calc(100vw-1.5rem))] p-1.5 shadow-2xl sm:left-auto sm:right-0 sm:w-72 sm:p-2"
           >
-            <p className="px-3 pb-1 pt-2 text-xs font-black uppercase tracking-widest text-muted">My courses</p>
-            <ul data-lenis-prevent className="max-h-[60vh] overflow-y-auto">
+            <p className="px-2.5 pb-1 pt-1.5 text-[11px] font-black uppercase tracking-widest text-muted sm:px-3 sm:pt-2 sm:text-xs">My courses</p>
+            <ul data-lenis-prevent className="max-h-[50vh] overflow-y-auto sm:max-h-[60vh]">
               {mine.map((c) => (
                 <li key={c.slug}>
                   <button
                     type="button"
                     onClick={() => pick(c.slug)}
                     aria-current={c.slug === current ? "true" : undefined}
-                    className={`flex w-full items-center gap-3 rounded-xl px-3 py-2 text-left hover:bg-surface focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/30 ${c.slug === current ? "bg-primary/10" : ""}`}
+                    className={`flex w-full items-center gap-2.5 rounded-xl px-2.5 py-1.5 text-left hover:bg-surface sm:gap-3 sm:px-3 sm:py-2 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/30 ${c.slug === current ? "bg-primary/10" : ""}`}
                   >
-                    <CourseBadge course={c} />
+                    <CourseBadge course={c} size="h-8 w-8 text-lg sm:h-9 sm:w-9 sm:text-xl" />
                     <span className="min-w-0 flex-1">
-                      <span className="block truncate font-extrabold">{c.title}</span>
+                      <span className="block truncate text-sm font-extrabold sm:text-base">{c.title}</span>
                       <span className="block text-xs font-semibold text-muted">
                         {c.completed}/{c.lessons} lessons
                       </span>
@@ -149,9 +159,9 @@ export default function CourseSwitcher() {
             {!debug && <button
               type="button"
               onClick={() => (setOpen(false), setAdding(true))}
-              className="flex w-full items-center gap-3 rounded-xl px-3 py-2 font-extrabold text-primary hover:bg-surface focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/30"
+              className="flex w-full items-center gap-2.5 rounded-xl px-2.5 py-1.5 text-sm font-extrabold text-primary sm:gap-3 sm:px-3 sm:py-2 sm:text-base hover:bg-surface focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/30"
             >
-              <span className="grid h-9 w-9 place-items-center rounded-xl border-2 border-dashed border-primary/50 text-xl" aria-hidden="true">
+              <span className="grid h-8 w-8 place-items-center rounded-xl border-2 border-dashed border-primary/50 text-lg sm:h-9 sm:w-9 sm:text-xl" aria-hidden="true">
                 +
               </span>
               Add a course

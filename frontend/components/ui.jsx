@@ -2,6 +2,7 @@
 
 import { animate, AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { useTheme } from "@/lib/theme";
 import Codi from "./Codi";
 
@@ -255,11 +256,16 @@ export function Modal({ open, onClose, children, label }) {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [open, onClose]);
-  return (
+  // Drawn on <body>: inside a parent with backdrop-blur or a transform (like the top bar), "fixed" would
+  // follow that parent instead of the screen and the popup would slide off the edge.
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => setMounted(true), []);
+  if (!mounted) return null;
+  return createPortal(
     <AnimatePresence>
       {open && (
         <motion.div
-          className="fixed inset-0 z-50 grid place-items-center bg-black/60 p-4"
+          className="fixed inset-0 z-50 grid place-items-center bg-black/60 p-3 sm:p-4"
           role="dialog"
           aria-modal="true"
           aria-label={label}
@@ -270,7 +276,7 @@ export function Modal({ open, onClose, children, label }) {
           transition={{ duration: 0.15 }}
         >
           <motion.div
-            className="card w-full max-w-md p-6"
+            className="card max-h-[calc(100dvh-1.5rem)] w-full max-w-md overflow-y-auto p-4 sm:p-6"
             onClick={(e) => e.stopPropagation()}
             initial={{ scale: 0.9, y: 20, opacity: 0 }}
             animate={{ scale: 1, y: 0, opacity: 1 }}
@@ -281,7 +287,8 @@ export function Modal({ open, onClose, children, label }) {
           </motion.div>
         </motion.div>
       )}
-    </AnimatePresence>
+    </AnimatePresence>,
+    document.body,
   );
 }
 
