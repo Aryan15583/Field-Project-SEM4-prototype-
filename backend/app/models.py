@@ -68,6 +68,7 @@ class User(Base):
     streak_freezes: Mapped[int] = mapped_column(Integer, default=1)  # each covers one missed day (max MAX_FREEZES)
     last_freeze_used_on: Mapped[date | None] = mapped_column(Date)  # the app says "a freeze saved your streak"
     quest_bonus_on: Mapped[date | None] = mapped_column(Date)  # the day the all-quests bonus was last paid
+    league_tier: Mapped[int] = mapped_column(Integer, default=0)  # index into services/leagues.TIERS (0 = Byte)
 
     # --- social + reminders ---
     friend_code: Mapped[str | None] = mapped_column(String(12), unique=True, index=True)  # shareable, not secret
@@ -390,6 +391,30 @@ class DailyQuest(Base):
     target: Mapped[int] = mapped_column(Integer)
     progress: Mapped[int] = mapped_column(Integer, default=0)
     completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class LeagueWeek(Base):
+    """A week whose league results are settled. The primary key makes sure only one request ever settles it."""
+
+    __tablename__ = "league_weeks"
+
+    week: Mapped[date] = mapped_column(Date, primary_key=True)  # the Monday the week started
+    settled_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class LeagueResult(Base):
+    """How a learner finished a league week: their tier then, rank, XP and the tier they moved to."""
+
+    __tablename__ = "league_results"
+    __table_args__ = (UniqueConstraint("user_id", "week"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    week: Mapped[date] = mapped_column(Date, index=True)
+    tier: Mapped[int] = mapped_column(Integer)
+    new_tier: Mapped[int] = mapped_column(Integer)
+    rank: Mapped[int] = mapped_column(Integer)
+    xp: Mapped[int] = mapped_column(Integer)
 
 
 class DailyChallengeClaim(Base):

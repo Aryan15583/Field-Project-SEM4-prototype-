@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session
 from ..db import get_db
 from ..models import Course, Lesson, Unit, User, UserLesson, XpEvent
 from ..schemas import me_out
-from ..services import quests
+from ..services import leagues, quests
 from ..security.deps import get_current_user
 from ..services import gamification, social
 
@@ -66,9 +66,16 @@ def daily_quests(user: CurrentUser, db: DB):
 
 
 @router.get("/leaderboard")
-def leaderboard(user: CurrentUser, db: DB, scope: Literal["global", "friends"] = "global"):
-    """Weekly XP league - everyone, or just you and the people you follow."""
-    return {"week_start": social.week_start().date().isoformat(), "scope": scope, "entries": social.league(db, user, scope)}
+def leaderboard(user: CurrentUser, db: DB, scope: Literal["league", "global", "friends"] = "global"):
+    """Weekly XP rankings: your tier's league race, everyone, or just you and the people you follow."""
+    week = social.week_start().date().isoformat()
+    if leagues.settle_due(db):  # (first look at leagues in a new week: last week's promotions happen now)
+        db.commit()
+    if scope == "league":
+        data = leagues.board(db, user)
+        db.commit()
+        return {"week_start": week, "scope": scope, **data}
+    return {"week_start": week, "scope": scope, "entries": social.league(db, user, scope)}
 
 
 class ProfileIn(BaseModel):
