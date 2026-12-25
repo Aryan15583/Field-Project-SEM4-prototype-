@@ -4,6 +4,7 @@ import { AnimatePresence, motion } from "motion/react";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { api, cached } from "@/lib/api";
+import { useAuth } from "@/lib/auth";
 import { COURSE_EVENT, currentCourse, myCourses, setCurrentCourse } from "@/lib/courses";
 import { courseTint, Icon, Modal } from "./ui";
 
@@ -57,6 +58,8 @@ export function AddCourseDialog({ open, onClose, courses, mine, onPick }) {
 export default function CourseSwitcher() {
   const router = useRouter();
   const pathname = usePathname();
+  const { user } = useAuth();
+  const debug = !!user?.debug;
   const [courses, setCourses] = useState(() => cached("/api/courses"));
   const [current, setCurrent] = useState("python");
   const [open, setOpen] = useState(false);
@@ -88,7 +91,7 @@ export default function CourseSwitcher() {
 
   const course = courses?.find((c) => c.slug === current);
   if (!course) return null;
-  const mine = myCourses(courses, current);
+  const mine = myCourses(courses, current, debug);
 
   const pick = (slug) => {
     setOpen(false);
@@ -121,7 +124,7 @@ export default function CourseSwitcher() {
             className="card fixed inset-x-3 top-[calc(3.75rem+env(safe-area-inset-top))] z-40 p-2 shadow-2xl sm:absolute sm:inset-x-auto sm:right-0 sm:top-full sm:mt-2 sm:w-72"
           >
             <p className="px-3 pb-1 pt-2 text-xs font-black uppercase tracking-widest text-muted">My courses</p>
-            <ul>
+            <ul data-lenis-prevent className="max-h-[60vh] overflow-y-auto">
               {mine.map((c) => (
                 <li key={c.slug}>
                   <button
@@ -142,8 +145,8 @@ export default function CourseSwitcher() {
                 </li>
               ))}
             </ul>
-            <div className="my-1 border-t-2 border-line" />
-            <button
+            {!debug && <div className="my-1 border-t-2 border-line" />}
+            {!debug && <button
               type="button"
               onClick={() => (setOpen(false), setAdding(true))}
               className="flex w-full items-center gap-3 rounded-xl px-3 py-2 font-extrabold text-primary hover:bg-surface focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/30"
@@ -152,7 +155,8 @@ export default function CourseSwitcher() {
                 +
               </span>
               Add a course
-            </button>
+            </button>}
+            {debug && <p className="px-3 pb-2 pt-1 text-xs font-bold text-muted">Debug mode: every course is open.</p>}
           </motion.div>
         )}
       </AnimatePresence>
