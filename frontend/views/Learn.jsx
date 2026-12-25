@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { AddCourseDialog } from "@/components/CourseSwitcher";
 import DailyQuests from "@/components/DailyQuests";
+import ScrollRow from "@/components/ScrollRow";
 import { COURSE_EVENT, currentCourse, myCourses, setCurrentCourse } from "@/lib/courses";
 import { courseTint, ErrorNote, Icon, IconTile, Mascot, ProgressBar } from "@/components/ui";
 import { api, cached } from "@/lib/api";
@@ -515,11 +516,7 @@ export default function Learn() {
           </div>
         )}
         {/* course picker */}
-        <div
-          className="-mx-4 mb-6 flex snap-x gap-2 overflow-x-auto px-4 pb-3 [scrollbar-width:thin] sm:mx-0 sm:px-0"
-          role="tablist"
-          aria-label="Courses"
-        >
+        <ScrollRow label="Courses" selectedKey={slug} outerClassName="-mx-4 mb-6 sm:mx-0" className="px-4 pb-2 sm:px-0">
           {(courses ? myCourses(courses, slug, !!user?.debug) : Array.from({ length: 3 }, () => null)).map((c, i) =>
             c ? (
               <button
@@ -527,7 +524,7 @@ export default function Learn() {
                 role="tab"
                 aria-selected={c.slug === slug}
                 onClick={() => c.slug !== slug && setCurrentCourse(c.slug)}
-                className={`chip shrink-0 snap-start border-2 border-b-4 transition-colors active:translate-y-[0.125rem] ${courseTint(c.slug)} ${
+                className={`chip shrink-0 border-2 border-b-4 transition-colors active:translate-y-[0.125rem] ${courseTint(c.slug)} ${
                   c.slug === slug
                     ? "border-primary bg-primary/10 text-primary"
                     : "border-line text-muted hover:border-primary/40 hover:bg-primary/5 hover:text-primary"
@@ -543,12 +540,12 @@ export default function Learn() {
             <button
               type="button"
               onClick={() => setAdding(true)}
-              className="chip shrink-0 snap-start border-2 border-dashed border-primary/50 text-primary hover:bg-primary/5"
+              className="chip shrink-0 border-2 border-dashed border-primary/50 text-primary hover:bg-primary/5"
             >
               <span aria-hidden="true">+</span> Add a course
             </button>
           )}
-        </div>
+        </ScrollRow>
         <AddCourseDialog
           open={adding}
           onClose={() => setAdding(false)}

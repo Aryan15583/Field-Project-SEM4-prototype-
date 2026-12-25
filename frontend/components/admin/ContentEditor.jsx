@@ -5,6 +5,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { api } from "@/lib/api";
+import ScrollRow from "@/components/ScrollRow";
 import { courseTint, ErrorNote, Icon, Spinner } from "@/components/ui";
 
 const COURSE_KEY = "cg_admin_course";
@@ -481,21 +482,21 @@ export default function ContentEditor() {
   return (
     <div className="space-y-4">
       {/* 1. course */}
-      <div className="flex snap-x gap-2 overflow-x-auto pb-2 [scrollbar-width:thin]" role="tablist" aria-label="Course to edit">
+      <ScrollRow label="Course to edit" selectedKey={courseId} className="pb-2">
         {tree.map((c) => (
           <button
             key={c.id}
             role="tab"
             aria-selected={c.id === courseId}
             onClick={() => pickCourse(c.id)}
-            className={`chip shrink-0 snap-start border-2 ${courseTint(c.slug)} ${
+            className={`chip shrink-0 border-2 ${courseTint(c.slug)} ${
               c.id === courseId ? "border-primary bg-primary/10 text-primary" : "border-line text-muted hover:border-primary/40 hover:text-primary"
             }`}
           >
             {c.title}
           </button>
         ))}
-      </div>
+      </ScrollRow>
 
       <div className="grid items-start gap-4 xl:grid-cols-[19rem_1fr]">
         {/* 2. unit + lesson */}
