@@ -10,6 +10,7 @@ import { usePwa } from "@/lib/pwa";
 import { useTheme } from "@/lib/theme";
 import { addPasskey, cancelled, deviceName, passkeysSupported } from "@/lib/webauthn";
 import { RecoveryCodes } from "./TwoFactor";
+import { openFeedback } from "@/components/FeedbackDialog";
 
 const GOALS = [
   [10, "Casual"],
@@ -307,117 +308,17 @@ function Passkeys() {
   );
 }
 
-const FEEDBACK_KINDS = [
-  ["idea", "Idea"],
-  ["bug", "Something's broken"],
-  ["content", "Lesson content"],
-  ["other", "Other"],
-];
-const FEEDBACK_PAGES = ["", "Learning path", "A lesson", "Practice", "Tests", "Contests", "Leaderboard", "Profile", "Somewhere else"];
-
 function SendFeedback() {
-  const [kind, setKind] = useState("idea");
-  const [rating, setRating] = useState(0);
-  const [page, setPage] = useState("");
-  const [message, setMessage] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [sent, setSent] = useState(false);
-  const [error, setError] = useState("");
-  const tooShort = message.trim().length < 10;
-
-  const send = async (e) => {
-    e.preventDefault();
-    if (tooShort) return setError("Please write at least 10 characters.");
-    setBusy(true);
-    setError("");
-    try {
-      await api("/api/feedback", { method: "POST", body: { category: kind, message: message.trim(), rating: rating || null, page: page || null } });
-      setSent(true);
-      setMessage("");
-      setRating(0);
-      setPage("");
-    } catch (err) {
-      setError(err.message);
-    } finally {
-      setBusy(false);
-    }
-  };
-
   return (
-    <section className="tint-orange card card-accent space-y-4 p-5">
-      <h2 className="flex items-center gap-3 font-extrabold">
-        <IconTile icon="bulb" size="sm" /> Feedback & ideas
-      </h2>
-      {sent ? (
-        <div className="space-y-3" role="status">
-          <p className="font-bold">Thanks! Your feedback reached the Codeingo team.</p>
-          <button className="btn-ghost" onClick={() => setSent(false)}>
-            Send more feedback
-          </button>
-        </div>
-      ) : (
-        <form onSubmit={send} className="space-y-4">
-          <p className="text-sm font-semibold text-muted">Found a bug, have an idea, or spotted a mistake in a lesson? Tell us - every message is read.</p>
-          <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="What is it about?">
-            {FEEDBACK_KINDS.map(([k, label]) => (
-              <button
-                key={k}
-                type="button"
-                role="radio"
-                aria-checked={kind === k}
-                onClick={() => setKind(k)}
-                className={`chip border-2 ${kind === k ? "border-primary bg-primary/10 text-primary" : "border-line text-muted"}`}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
-          <label className="block space-y-1">
-            <span className="text-sm font-bold">Where? (optional)</span>
-            <select className="input" value={page} onChange={(e) => setPage(e.target.value)}>
-              {FEEDBACK_PAGES.map((p) => (
-                <option key={p} value={p}>
-                  {p || "Choose a part of the app"}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="block space-y-1">
-            <span className="text-sm font-bold">Your message</span>
-            <textarea
-              className="input min-h-32"
-              value={message}
-              onChange={(e) => setMessage(e.target.value)}
-              maxLength={2000}
-              required
-              placeholder={kind === "bug" ? "What happened, and what did you expect?" : "What would make Codeingo better for you?"}
-            />
-            <span className="block text-right text-xs font-semibold text-muted">{message.length}/2000</span>
-          </label>
-          <div className="space-y-1">
-            <span className="text-sm font-bold">How do you like Codeingo so far? (optional)</span>
-            <div className="flex gap-1" role="radiogroup" aria-label="Rating">
-              {[1, 2, 3, 4, 5].map((n) => (
-                <button
-                  key={n}
-                  type="button"
-                  role="radio"
-                  aria-checked={rating === n}
-                  aria-label={`${n} out of 5`}
-                  onClick={() => setRating(rating === n ? 0 : n)}
-                  className={`grid h-10 w-10 place-items-center rounded-xl border-2 ${n <= rating ? "border-gold bg-gold/15 text-[rgb(var(--c-amber))]" : "border-line text-muted"}`}
-                >
-                  <Icon name="star" className="h-5 w-5" />
-                </button>
-              ))}
-            </div>
-          </div>
-          <ErrorNote>{error}</ErrorNote>
-          <button className="btn-primary" disabled={busy || tooShort}>
-            {busy ? "Sending..." : "Send feedback"}
-          </button>
-        </form>
-      )}
+    <section className="tint-orange card card-accent flex flex-wrap items-center gap-4 p-5">
+      <IconTile icon="bulb" size="sm" />
+      <div className="min-w-0 flex-1">
+        <h2 className="font-extrabold">Feedback & ideas</h2>
+        <p className="text-sm font-semibold text-muted">Found a bug or have an idea? Tell us - every message is read.</p>
+      </div>
+      <button type="button" className="btn-primary" onClick={() => openFeedback({ page: "Profile" })}>
+        Give feedback
+      </button>
     </section>
   );
 }
