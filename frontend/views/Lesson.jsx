@@ -11,6 +11,7 @@ import { AnimatedNumber, ErrorNote, Icon, Mascot, Modal, NoCopy, ProgressBar } f
 import { api } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { sfx } from "@/lib/feedback";
+import { noteLessonDone } from "@/components/FeedbackDialog";
 import { getMascot } from "@/lib/mascots";
 import { useRandomMascot } from "@/lib/mascotPref";
 import { useTheme } from "@/lib/theme";
@@ -258,6 +259,7 @@ export default function Lesson({ id }) {
       const res = await api(`/api/attempts/${session.attempt_id}/complete`, { method: "POST" });
       setElapsed(Date.now() - startedAt.current);
       setResult(res);
+      noteLessonDone();
       setPhase("done");
       reload();
     } catch (e) {
