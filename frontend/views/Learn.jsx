@@ -4,6 +4,7 @@ import { AnimatePresence, motion } from "motion/react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
+import DailyQuests from "@/components/DailyQuests";
 import { courseTint, ErrorNote, Icon, IconTile, Mascot, ProgressBar } from "@/components/ui";
 import { api, cached } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
@@ -348,6 +349,32 @@ export default function Learn() {
   const [slug, setSlug] = useState(null);
   const [path, setPath] = useState(null);
   const [daily, setDaily] = useState(() => cached("/api/daily"));
+  const [quests, setQuests] = useState(() => cached("/api/quests"));
+  // "A streak freeze saved your streak" - shown once, on the day it happened
+  const [freezeSeen, setFreezeSeen] = useState(true);
+  useEffect(() => {
+    if (!user?.freeze_used_today) return;
+    try {
+      setFreezeSeen(localStorage.getItem("cg_freeze_seen") === new Date().toDateString());
+    } catch {
+      setFreezeSeen(false);
+    }
+  }, [user?.freeze_used_today]);
+  const dismissFreeze = () => {
+    setFreezeSeen(true);
+    try {
+      localStorage.setItem("cg_freeze_seen", new Date().toDateString());
+    } catch {
+      /* ignore */
+    }
+  };
+  // quests refresh whenever the panel opens (progress happens in lessons, elsewhere)
+  useEffect(() => {
+    api("/api/quests")
+      .then(setQuests)
+      .catch(() => {});
+  }, [railOpen]);
+  const questsLeft = quests ? quests.quests.some((q) => !q.done) : false;
   const [practice, setPractice] = useState(null);
   const [open, setOpen] = useState(null);
   const [error, setError] = useState("");
@@ -464,7 +491,22 @@ export default function Learn() {
           className="fixed bottom-[calc(5.25rem+env(safe-area-inset-bottom))] right-3 z-20 grid h-12 w-12 place-items-center rounded-full border-2 border-line bg-raised text-primary shadow-lg transition-transform active:scale-95 focus:outline-none focus-visible:ring-4 focus-visible:ring-primary/40 lg:bottom-auto lg:right-0 lg:top-1/2 lg:h-12 lg:w-9 lg:-translate-y-1/2 lg:rounded-full lg:rounded-r-none lg:border-r-0 lg:active:scale-100 lg:hover:-translate-x-0.5"
         >
           <Icon name="target" className="h-5 w-5" />
+          {questsLeft && (
+            <span className="absolute right-1 top-1 h-2.5 w-2.5 rounded-full bg-flame ring-2 ring-raised" aria-hidden="true" />
+          )}
+          {questsLeft && <span className="sr-only">Daily quests left</span>}
         </button>
+        {user?.freeze_used_today && !freezeSeen && (
+          <div role="status" className="card tint-sky mb-6 flex items-center gap-3 p-4">
+            <IconTile icon="freeze" size="sm" />
+            <p className="flex-1 text-sm font-bold">
+              A streak freeze covered the day you missed - your {user.streak}-day streak is safe!
+            </p>
+            <button type="button" className="btn-ghost px-3 py-1 text-xs" onClick={dismissFreeze}>
+              Nice
+            </button>
+          </div>
+        )}
         {/* course picker */}
         <div
           className="-mx-4 mb-6 flex gap-2 overflow-x-auto px-4 pb-3 [scrollbar-width:thin] sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0 sm:pb-0"
@@ -654,6 +696,8 @@ export default function Learn() {
               : "Complete a lesson to start a streak."}
           </p>
         </div>
+
+        <DailyQuests data={quests} />
 
         {practice && (
           <div className="card tint-violet card-accent p-5">

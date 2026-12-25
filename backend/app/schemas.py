@@ -16,6 +16,8 @@ class MeOut(BaseModel):
     daily_goal: int
     streak: int
     streak_best: int
+    streak_freezes: int = 0
+    freeze_used_today: bool = False  # a freeze covered a missed day when they came back today
     hearts: int
     max_hearts: int
     badges: list[str]
@@ -41,6 +43,8 @@ def me_out(db: Session, user: User) -> dict:
         daily_goal=user.daily_goal,
         streak=gamification.current_streak(user),
         streak_best=user.streak_best,
+        streak_freezes=user.streak_freezes or 0,
+        freeze_used_today=user.last_freeze_used_on == gamification.today(),
         hearts=user.hearts,
         max_hearts=get_settings().max_hearts,
         badges=[b.badge for b in user.badges],

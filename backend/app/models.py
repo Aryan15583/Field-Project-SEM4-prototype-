@@ -65,6 +65,9 @@ class User(Base):
     hearts: Mapped[int] = mapped_column(Integer, default=5)
     hearts_updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     daily_goal: Mapped[int] = mapped_column(Integer, default=30)
+    streak_freezes: Mapped[int] = mapped_column(Integer, default=1)  # each covers one missed day (max MAX_FREEZES)
+    last_freeze_used_on: Mapped[date | None] = mapped_column(Date)  # the app says "a freeze saved your streak"
+    quest_bonus_on: Mapped[date | None] = mapped_column(Date)  # the day the all-quests bonus was last paid
 
     # --- social + reminders ---
     friend_code: Mapped[str | None] = mapped_column(String(12), unique=True, index=True)  # shareable, not secret
@@ -372,6 +375,21 @@ class UserBadge(Base):
     earned_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
     user: Mapped[User] = relationship(back_populates="badges")
+
+
+class DailyQuest(Base):
+    """One of a learner's three small goals for a day (see services/quests.py). Deleted with the account."""
+
+    __tablename__ = "daily_quests"
+    __table_args__ = (UniqueConstraint("user_id", "day", "key"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    day: Mapped[date] = mapped_column(Date, index=True)
+    key: Mapped[str] = mapped_column(String(16))  # xp | lessons | perfect | practice | correct | daily
+    target: Mapped[int] = mapped_column(Integer)
+    progress: Mapped[int] = mapped_column(Integer, default=0)
+    completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
 class DailyChallengeClaim(Base):

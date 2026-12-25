@@ -16,7 +16,7 @@ from ..security.deps import get_current_user
 from ..security.ratelimit import limit
 from ..config import get_settings
 from ..security.ratelimit import check
-from ..services import catalog, certificates, code_runner, gamification, grading, progress, review
+from ..services import catalog, certificates, code_runner, gamification, grading, progress, quests, review
 
 router = APIRouter(prefix="/api", tags=["learn"])
 
@@ -168,6 +168,7 @@ def answer(attempt_id: str, body: AnswerIn, user: CurrentUser, db: DB):
     if correct:
         if ex.id not in attempt.correct_ids:
             attempt.correct_ids = [*attempt.correct_ids, ex.id]
+            quests.progress(db, user, "correct")  # (first right answer per question only: retries don't farm it)
     else:
         attempt.mistakes += 1
         if not practice:
@@ -212,6 +213,9 @@ def complete(attempt_id: str, user: CurrentUser, db: DB):
     attempt.completed_at = datetime.now(timezone.utc)
     attempt.xp_awarded = xp
     gamification.award_xp(db, user, xp, "lesson")
+    quests.progress(db, user, "lessons")
+    if perfect:
+        quests.progress(db, user, "perfect")
     new_badges = gamification.check_badges(db, user, perfect=perfect)
     cert = certificates.maybe_issue(db, user, lesson.unit.course_id)
     db.commit()
@@ -283,6 +287,7 @@ def daily_answer(body: AnswerIn, user: CurrentUser, db: DB):
     new_badges: list[str] = []
     if correct:
         gamification.award_xp(db, user, DAILY_BONUS_XP, "daily")
+        quests.progress(db, user, "daily")
         new_badges = gamification.check_badges(db, user, daily=True)
     db.commit()
     return {
