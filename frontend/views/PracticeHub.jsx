@@ -27,7 +27,8 @@ export default function PracticeHub() {
   }, []);
 
   const all = data?.all;
-  const ready = all && all.total >= (data?.min_items ?? 3);
+  const debug = !!user?.debug; // admin debug mode: practice is open in every course
+  const ready = all && (debug || all.total >= (data?.min_items ?? 3));
 
   return (
     <div className="tint-violet mx-auto max-w-2xl space-y-6">
@@ -69,7 +70,7 @@ export default function PracticeHub() {
 
           <div className="card divide-y-2 divide-line">
             {data.courses.map((c) => {
-              const canPractise = c.total >= data.min_items;
+              const canPractise = debug || c.total >= data.min_items;
               return (
                 <div key={c.slug} className={`flex items-center gap-4 p-4 ${courseTint(c.slug)}`}>
                   <span className="grid h-11 w-11 shrink-0 place-items-center rounded-2xl bg-primary/15 text-2xl" aria-hidden="true">

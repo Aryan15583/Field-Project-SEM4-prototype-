@@ -71,8 +71,9 @@ def summary(db: Session, user: User, course_id: int | None = None) -> dict:
     return {"due": due, "mistakes": mistakes, "total": total, "strong": strong, "next_due_at": next_due.isoformat() if next_due else None}
 
 
-def pick(db: Session, user: User, course_id: int | None = None, n: int = SESSION_SIZE) -> list[Exercise]:
-    """Due items (most overdue first), then the weakest ones, then anything from completed lessons."""
+def pick(db: Session, user: User, course_id: int | None = None, n: int = SESSION_SIZE, debug: bool = False) -> list[Exercise]:
+    """Due items (most overdue first), then the weakest ones, then anything from completed lessons
+    (in admin debug mode: from any lesson, so practice is open before a single lesson is done)."""
     rng = random.SystemRandom()
     chosen: list[int] = []
     now = _now()
@@ -88,9 +89,10 @@ def pick(db: Session, user: User, course_id: int | None = None, n: int = SESSION
         stmt = (
             select(Exercise.id)
             .join(Lesson, Lesson.id == Exercise.lesson_id)
-            .join(UserLesson, (UserLesson.lesson_id == Lesson.id) & (UserLesson.user_id == user.id))
             .where(Exercise.kind.in_(QUIZ_KINDS))
         )
+        if not debug:
+            stmt = stmt.join(UserLesson, (UserLesson.lesson_id == Lesson.id) & (UserLesson.user_id == user.id))
         if course_id is not None:
             stmt = stmt.join(Unit, Unit.id == Lesson.unit_id).where(Unit.course_id == course_id)
         extra = [i for i in db.scalars(stmt) if i not in chosen]

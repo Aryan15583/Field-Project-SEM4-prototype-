@@ -30,7 +30,9 @@ function TierCard({ league }) {
       <div className="flex items-center gap-4">
         <TierBadge index={tier.index} name={tier.name} />
         <div className="min-w-0">
-          <p className="text-xs font-black uppercase tracking-widest text-muted">Your league</p>
+          <p className="text-xs font-black uppercase tracking-widest text-muted">
+            Your league{league.debug && <span className="chip ml-2 bg-gold/20 normal-case tracking-normal text-ink">Debug: every tier unlocked</span>}
+          </p>
           <h2 className="text-2xl font-black text-primary">{tier.name}</h2>
           <p className="text-sm font-semibold text-muted">
             {promote ? `Top ${promote} move up to ${tier.next}` : "The top league - stay in it!"}

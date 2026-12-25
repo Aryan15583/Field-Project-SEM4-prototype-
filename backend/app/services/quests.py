@@ -76,8 +76,18 @@ def progress(db: Session, user: User, key: str, amount: int = 1) -> list[str]:
 
 
 def public(db: Session, user: User) -> dict:
-    rows = ensure(db, user)
     day = gamification.today()
+    if gamification.debug_active(user):  # debug mode: today's quests shown done, nothing is saved
+        return {
+            "day": day.isoformat(),
+            "quests": [{"key": k, "title": _title(k, t), "target": t, "progress": t, "done": True} for k, t in _pick(user, day)],
+            "bonus_xp": BONUS_XP,
+            "bonus_earned": True,
+            "streak_freezes": gamification.MAX_FREEZES,
+            "max_freezes": gamification.MAX_FREEZES,
+            "debug": True,
+        }
+    rows = ensure(db, user)
     return {
         "day": day.isoformat(),
         "quests": [
