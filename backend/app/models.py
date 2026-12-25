@@ -415,3 +415,19 @@ class GmailSender(Base):
     refresh_token_enc: Mapped[str] = mapped_column(Text)
     connected_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     connected_by: Mapped[int | None] = mapped_column(Integer)
+
+
+class Feedback(Base):
+    """A learner's bug report, idea or comment, sent from Profile and read by admins in Admin -> Feedback.
+    Deleted with the account (ON DELETE CASCADE), like the rest of a learner's data."""
+
+    __tablename__ = "feedback"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    category: Mapped[str] = mapped_column(String(16))  # bug | idea | content | other
+    rating: Mapped[int | None] = mapped_column(Integer)  # optional 1-5: how they feel about Codeingo
+    message: Mapped[str] = mapped_column(Text)
+    page: Mapped[str | None] = mapped_column(String(200))  # optional: which screen it is about
+    status: Mapped[str] = mapped_column(String(8), default="new", index=True)  # new | read | done
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, index=True)

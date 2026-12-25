@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session, selectinload
 
 from ..config import get_settings
 from ..db import get_db
-from ..models import AuditLog, Course, Exercise, Lesson, Unit, User
+from ..models import AuditLog, Course, Exercise, Feedback, Lesson, Unit, User
 from ..security import mfa, tokens
 from ..security.deps import audit, is_owner, require_admin
 from ..security.ratelimit import limit
@@ -373,3 +373,47 @@ def audit_log(_: Admin, db: DB, limit: int = Query(100, ge=1, le=500)):
         {"id": r.id, "user_id": r.user_id, "event": r.event, "ip": r.ip, "detail": r.detail, "at": r.created_at.isoformat()}
         for r in rows
     ]
+
+
+# --- learner feedback (sent from Profile, see routers/feedback.py) ---
+
+class FeedbackStatusIn(BaseModel):
+    status: Literal["new", "read", "done"]
+
+
+def _feedback_out(f: Feedback, u: User | None) -> dict:
+    return {"id": f.id, "category": f.category, "rating": f.rating, "message": f.message, "page": f.page, "status": f.status,
+            "at": f.created_at.isoformat(), "user": {"id": u.id, "name": u.name, "email": u.email} if u else None}
+
+
+@router.get("/feedback")
+def feedback_list(_: Admin, db: DB, status: Literal["all", "new", "read", "done"] = "all", limit: int = Query(200, ge=1, le=500)):
+    query = select(Feedback, User).join(User, User.id == Feedback.user_id, isouter=True).order_by(Feedback.id.desc()).limit(limit)
+    if status != "all":
+        query = query.where(Feedback.status == status)
+    counts = dict(db.execute(select(Feedback.status, func.count()).group_by(Feedback.status)).all())
+    return {"items": [_feedback_out(f, u) for f, u in db.execute(query).all()],
+            "counts": {k: counts.get(k, 0) for k in ("new", "read", "done")}}
+
+
+@router.post("/feedback/{feedback_id}/status")
+def feedback_status(feedback_id: int, body: FeedbackStatusIn, request: Request, admin: Admin, db: DB):
+    fb = db.get(Feedback, feedback_id)
+    if fb is None:
+        raise HTTPException(404, "Feedback not found")
+    if fb.status != body.status:
+        fb.status = body.status
+        audit(db, request, "admin_feedback_status", admin.id, f"id={feedback_id} status={body.status}")
+    db.commit()
+    return {"ok": True, "status": fb.status}
+
+
+@router.delete("/feedback/{feedback_id}")
+def feedback_delete(feedback_id: int, request: Request, admin: Admin, db: DB):
+    fb = db.get(Feedback, feedback_id)
+    if fb is None:
+        raise HTTPException(404, "Feedback not found")
+    db.delete(fb)
+    audit(db, request, "admin_feedback_delete", admin.id, f"id={feedback_id}")
+    db.commit()
+    return {"ok": True}
