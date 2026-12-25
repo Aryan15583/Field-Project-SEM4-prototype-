@@ -4,128 +4,9 @@ import { useCallback, useEffect, useState } from "react";
 import { api } from "@/lib/api";
 import { ErrorNote, Icon, Modal, PageTitle, Spinner } from "@/components/ui";
 import { useAuth } from "@/lib/auth";
+import ContentEditor from "@/components/admin/ContentEditor";
 
-const TEMPLATE = (unitId) =>
-  JSON.stringify(
-    {
-      unit_id: unitId,
-      title: "New lesson",
-      intro: "Explain the concept here.",
-      xp_reward: 10,
-      exercises: [
-        { kind: "mcq", prompt: "Question?", code: null, data: { options: ["A", "B"] }, solution: { index: 0 }, explanation: "", hint: "" },
-        { kind: "fill", prompt: "Fill the blank", code: "print(___)", data: {}, solution: { accepted: ["1"] }, explanation: "", hint: "" },
-        { kind: "order", prompt: "Order these", code: null, data: { lines: ["first", "second"] }, solution: {}, explanation: "", hint: "" },
-        { kind: "code", prompt: "Write code", code: null, data: { starter: "" }, solution: { patterns: ["^print\\(1\\)$"], example: "print(1)" }, explanation: "", hint: "" },
-      ],
-    },
-    null,
-    2,
-  );
-
-function Content() {
-  const [tree, setTree] = useState(null);
-  const [editing, setEditing] = useState(null); // { id|null, json }
-  const [error, setError] = useState("");
-  const [msg, setMsg] = useState("");
-
-  const load = useCallback(() => api("/api/admin/tree").then(setTree).catch((e) => setError(e.message)), []);
-  useEffect(() => {
-    load();
-  }, [load]);
-
-  const open = async (id) => {
-    setError("");
-    setMsg("");
-    const l = await api(`/api/admin/lessons/${id}`);
-    const { id: _, ...body } = l;
-    setEditing({ id, json: JSON.stringify(body, null, 2) });
-  };
-
-  const save = async () => {
-    setError("");
-    setMsg("");
-    let body;
-    try {
-      body = JSON.parse(editing.json);
-    } catch {
-      return setError("Invalid JSON");
-    }
-    try {
-      const res = editing.id
-        ? await api(`/api/admin/lessons/${editing.id}`, { method: "PUT", body })
-        : await api("/api/admin/lessons", { method: "POST", body });
-      setEditing({ ...editing, id: res.id });
-      setMsg("Saved");
-      load();
-    } catch (e) {
-      setError(e.data?.errors ? e.data.errors.map((x) => `${x.loc?.join(".")}: ${x.msg}`).join("\n") : e.message);
-    }
-  };
-
-  const remove = async () => {
-    if (!editing?.id || !window.confirm("Delete this lesson permanently?")) return;
-    await api(`/api/admin/lessons/${editing.id}`, { method: "DELETE" });
-    setEditing(null);
-    load();
-  };
-
-  if (!tree) return <Spinner />;
-  return (
-    <div className="grid gap-6 lg:grid-cols-[17.5rem_1fr]">
-      <div data-lenis-prevent className="card max-h-[70vh] overflow-y-auto p-4 text-sm">
-        {tree.map((c) => (
-          <div key={c.id} className="mb-4">
-            <p className="font-black">{c.title}</p>
-            {c.units.map((u) => (
-              <div key={u.id} className="ml-2 mt-2">
-                <div className="flex items-center justify-between">
-                  <span className="font-bold text-muted">{u.title}</span>
-                  <button className="btn-link text-xs" onClick={() => setEditing({ id: null, json: TEMPLATE(u.id) })}>
-                    + lesson
-                  </button>
-                </div>
-                {u.lessons.map((l) => (
-                  <button key={l.id} onClick={() => open(l.id)} className={`block w-full rounded-lg px-2 py-1 text-left hover:bg-surface ${editing?.id === l.id ? "text-primary" : ""}`}>
-                    {l.title}
-                  </button>
-                ))}
-              </div>
-            ))}
-          </div>
-        ))}
-      </div>
-      <div>
-        {editing ? (
-          <div className="space-y-3">
-            <p className="label">{editing.id ? `Editing lesson #${editing.id}` : "New lesson"}</p>
-            <textarea
-              className="input h-[55vh] font-mono text-xs"
-              spellCheck={false}
-              value={editing.json}
-              onChange={(e) => setEditing({ ...editing, json: e.target.value })}
-              aria-label="Lesson JSON"
-            />
-            {error && <pre className="whitespace-pre-wrap rounded-2xl bg-bad/10 p-3 text-xs font-bold text-bad">{error}</pre>}
-            {msg && <p className="text-sm font-bold text-primary">{msg}</p>}
-            <div className="flex gap-2">
-              <button className="btn-primary" onClick={save}>
-                Save
-              </button>
-              {editing.id && (
-                <button className="btn-bad" onClick={remove}>
-                  Delete
-                </button>
-              )}
-            </div>
-          </div>
-        ) : (
-          <p className="text-muted">Select a lesson to edit, or add a new one. Answers are validated server-side; code exercises use regex patterns (user code is never executed).</p>
-        )}
-      </div>
-    </div>
-  );
-}
+const Content = ContentEditor;
 
 function ConfirmRole({ target, onDone, onCancel }) {
   const [info, setInfo] = useState(null);
@@ -359,8 +240,9 @@ function Debug() {
         <span>
           <span className="label block">{user.debug ? "Debug mode is ON" : "Debug mode is off"}</span>
           <span className="text-sm font-semibold text-muted">
-            Every lesson, test and certificate is open, hearts never run out, and XP and streak show as ∞. Nothing is saved: your real
-            progress, XP and streak stay exactly as they are.
+            Every lesson, test, certificate and achievement is unlocked, practice is open in every course, you are shown in the top
+            league (Petabyte) with today&apos;s quests done and full streak freezes, hearts never run out, and XP and streak show as ∞.
+            Nothing is saved: your real progress, XP, streak, achievements and league stay exactly as they are.
           </span>
         </span>
         <input type="checkbox" className="peer sr-only" checked={!!user.debug} disabled={busy} onChange={(e) => toggle(e.target.checked)} />
@@ -567,6 +449,20 @@ function Feedback({ onCounts }) {
     }
   };
 
+  // Star (important) and bookmark (saved for later): flip it on screen at once, then save; undo if saving fails.
+  const toggle = async (f, flag) => {
+    const value = !f[flag];
+    setError("");
+    setData((d) => ({ ...d, items: d.items.map((x) => (x.id === f.id ? { ...x, [flag]: value } : x)) }));
+    try {
+      await api(`/api/admin/feedback/${f.id}/flags`, { method: "POST", body: { [flag]: value } });
+      load(); // refresh counts, and drop the item if it no longer matches the Starred/Bookmarked filter
+    } catch (e) {
+      setError(e.message);
+      setData((d) => ({ ...d, items: d.items.map((x) => (x.id === f.id ? { ...x, [flag]: !value } : x)) }));
+    }
+  };
+
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap gap-2" role="tablist" aria-label="Filter feedback">
@@ -574,6 +470,8 @@ function Feedback({ onCounts }) {
           ["new", "New"],
           ["read", "Read"],
           ["done", "Done"],
+          ["starred", "Starred"],
+          ["bookmarked", "Bookmarked"],
           ["all", "All"],
         ].map(([k, label]) => (
           <button key={k} role="tab" aria-selected={filter === k} onClick={() => setFilter(k)} className={`chip border-2 ${filter === k ? "border-primary bg-primary/10 text-primary" : "border-line text-muted"}`}>
@@ -586,7 +484,13 @@ function Feedback({ onCounts }) {
       {!data ? (
         <Spinner />
       ) : data.items.length === 0 ? (
-        <p className="card p-5 text-sm font-semibold text-muted">{filter === "new" ? "No new feedback. You're all caught up." : "Nothing here yet."}</p>
+        <p className="card p-5 text-sm font-semibold text-muted">{filter === "new"
+            ? "No new feedback. You're all caught up."
+            : filter === "starred"
+              ? "Nothing starred yet. Star the feedback that matters most."
+              : filter === "bookmarked"
+                ? "Nothing bookmarked yet. Bookmark feedback to come back to it later."
+                : "Nothing here yet."}</p>
       ) : (
         <ul className="space-y-3">
           {data.items.map((f) => (
@@ -603,6 +507,26 @@ function Feedback({ onCounts }) {
                 {f.page && <span>· {f.page}</span>}
                 <span>· {new Date(f.at).toLocaleString()}</span>
                 <span className="ml-auto uppercase tracking-wider">{f.status}</span>
+                <button
+                  type="button"
+                  onClick={() => toggle(f, "starred")}
+                  aria-pressed={f.starred}
+                  aria-label={f.starred ? "Remove star" : "Star"}
+                  title={f.starred ? "Remove star" : "Star (important)"}
+                  className="grid h-8 w-8 place-items-center rounded-lg hover:bg-line/60 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/30"
+                >
+                  <Icon name="star" className={`h-5 w-5 transition-colors ${f.starred ? "text-[rgb(var(--c-amber))]" : "text-muted"}`} />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => toggle(f, "bookmarked")}
+                  aria-pressed={f.bookmarked}
+                  aria-label={f.bookmarked ? "Remove bookmark" : "Bookmark"}
+                  title={f.bookmarked ? "Remove bookmark" : "Bookmark (save for later)"}
+                  className="grid h-8 w-8 place-items-center rounded-lg hover:bg-line/60 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/30"
+                >
+                  <Icon name="bookmark" className={`h-5 w-5 transition-colors ${f.bookmarked ? "text-primary" : "text-muted"}`} />
+                </button>
               </div>
               <p className="whitespace-pre-wrap break-words text-sm">{f.message}</p>
               <div className="flex flex-wrap items-center justify-between gap-2">

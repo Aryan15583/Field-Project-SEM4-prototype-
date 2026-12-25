@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 from ..db import get_db
 from ..models import Course, Lesson, Unit, User, UserLesson, XpEvent
 from ..schemas import me_out
+from ..services import leagues, quests
 from ..security.deps import get_current_user
 from ..services import gamification, social
 
@@ -45,6 +46,9 @@ def stats(user: CurrentUser, db: DB):
         .group_by(Course.title)
     ).all()
     earned = {b.badge: b.earned_at for b in user.badges}
+    if gamification.debug_active(user):  # debug mode: every achievement shown as earned (nothing is saved)
+        now = datetime.now(timezone.utc)
+        earned = {k: earned.get(k, now) for k in gamification.BADGES}
     return {
         "xp_by_day": [{"day": d.strftime("%b %d"), "xp": xp} for d, xp in per_day.items()],
         "lessons_by_course": [{"course": title, "lessons": n} for title, n in per_course],
@@ -56,10 +60,25 @@ def stats(user: CurrentUser, db: DB):
     }
 
 
+@router.get("/quests")
+def daily_quests(user: CurrentUser, db: DB):
+    """Today's three quests, the all-done bonus, and the learner's streak freezes."""
+    data = quests.public(db, user)
+    db.commit()  # (the first call of the day creates the quests)
+    return data
+
+
 @router.get("/leaderboard")
-def leaderboard(user: CurrentUser, db: DB, scope: Literal["global", "friends"] = "global"):
-    """Weekly XP league - everyone, or just you and the people you follow."""
-    return {"week_start": social.week_start().date().isoformat(), "scope": scope, "entries": social.league(db, user, scope)}
+def leaderboard(user: CurrentUser, db: DB, scope: Literal["league", "global", "friends"] = "global"):
+    """Weekly XP rankings: your tier's league race, everyone, or just you and the people you follow."""
+    week = social.week_start().date().isoformat()
+    if leagues.settle_due(db):  # (first look at leagues in a new week: last week's promotions happen now)
+        db.commit()
+    if scope == "league":
+        data = leagues.board(db, user)
+        db.commit()
+        return {"week_start": week, "scope": scope, **data}
+    return {"week_start": week, "scope": scope, "entries": social.league(db, user, scope)}
 
 
 class ProfileIn(BaseModel):

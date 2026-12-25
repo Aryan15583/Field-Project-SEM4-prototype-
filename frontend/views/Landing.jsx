@@ -130,12 +130,13 @@ export default function Landing() {
           </Parallax>
         </Reveal>
         <div className="order-1 text-center md:order-2 md:text-left">
-          <h1 className="text-4xl font-black leading-tight md:text-5xl" aria-label="The free, fun and effective way to learn to code!">
+          <h1 className="text-4xl font-black leading-tight md:text-5xl" aria-label="Learn to code by writing real code, a few minutes a day.">
             <span aria-hidden="true">
-              <Words delay={0.25}>The free, fun and effective way to</Words>{" "}
-              <Word delay={0.25 + 7 * 0.075} className="text-primary underline decoration-gold/70 decoration-[0.35rem] underline-offset-[0.35rem]">
-                learn to code!
+              <Words delay={0.25}>Learn to code by</Words>{" "}
+              <Word delay={0.25 + 4 * 0.075} className="text-primary underline decoration-gold/70 decoration-[0.35rem] underline-offset-[0.35rem]">
+                writing real code
               </Word>
+              <Words delay={0.25 + 5 * 0.075}>, a few minutes a day.</Words>
             </span>
           </h1>
           <Reveal y={48} delay={0.4}>

@@ -152,7 +152,7 @@ export default function QuizRunner({
         </div>
         {deadline && phase === "play" ? (
           <span
-            className={`flex items-center gap-1 font-mono text-lg font-black tabular-nums ${left < 60000 ? "text-bad" : "text-gold"}`}
+            className={`flex items-center gap-1 font-mono text-lg font-black tabular-nums ${left < 60000 ? "text-bad" : "text-[rgb(var(--c-amber))]"}`}
             role="timer"
             aria-label={`${mmss(left ?? 0)} left`}
           >
@@ -160,7 +160,7 @@ export default function QuizRunner({
             {mmss(left ?? 0)}
           </span>
         ) : (
-          <span className="flex items-center gap-1 text-lg font-black text-gold" aria-label={phase === "intro" ? `${total} questions` : `Question ${index + 1} of ${total}`}>
+          <span className="flex items-center gap-1 text-lg font-black text-[rgb(var(--c-amber))]" aria-label={phase === "intro" ? `${total} questions` : `Question ${index + 1} of ${total}`}>
             <Icon name={icon} className="h-6 w-6" />
             {phase === "intro" ? total : `${index + 1}/${total}`}
           </span>
@@ -177,7 +177,7 @@ export default function QuizRunner({
             current && (
               <motion.div key={current.id} initial={{ opacity: 0, x: 56 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -56 }} transition={{ duration: 0.22, ease: EASE }}>
                 {current.review && (
-                  <p className="mb-3 inline-flex items-center gap-1 rounded-full bg-flame/15 px-3 py-1 text-xs font-black uppercase tracking-wider text-flame">
+                  <p className="mb-3 inline-flex items-center gap-1 rounded-full bg-flame/15 px-3 py-1 text-xs font-black uppercase tracking-wider text-[rgb(var(--c-orange))]">
                     <Icon name="flame" className="h-4 w-4" /> Review - you missed this before
                   </p>
                 )}

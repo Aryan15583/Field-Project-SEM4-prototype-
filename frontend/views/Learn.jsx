@@ -4,6 +4,9 @@ import { AnimatePresence, motion } from "motion/react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
+import { AddCourseDialog } from "@/components/CourseSwitcher";
+import DailyQuests from "@/components/DailyQuests";
+import { COURSE_EVENT, currentCourse, myCourses, setCurrentCourse } from "@/lib/courses";
 import { courseTint, ErrorNote, Icon, IconTile, Mascot, ProgressBar } from "@/components/ui";
 import { api, cached } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
@@ -62,7 +65,7 @@ function SectionHeader({ section, jump, slug }) {
           </p>
         </div>
         <span
-          className={`chip shrink-0 border-2 ${complete ? "border-gold text-gold" : locked ? "border-line text-muted" : "border-primary text-primary"}`}
+          className={`chip shrink-0 border-2 ${complete ? "border-gold text-[rgb(var(--gold-ink))]" : locked ? "border-line text-muted" : "border-primary text-primary"}`}
         >
           <Icon
             name={complete ? "check" : locked ? "lock" : "star"}
@@ -115,7 +118,7 @@ function TestNode({ unit, slug, index, isCurrent, open, onToggle, nodeRef }) {
       transition={{ delay: Math.min(index, 10) * 0.04, type: "spring", stiffness: 420, damping: 24 }}
     >
       {isCurrent && !open && (
-        <span className="absolute -top-[3.25rem] z-10 animate-bob whitespace-nowrap rounded-xl border-2 border-line bg-raised px-3 py-1.5 text-sm font-black uppercase tracking-wider text-gold">
+        <span className="absolute -top-[3.25rem] z-10 animate-bob whitespace-nowrap rounded-xl border-2 border-line bg-raised px-3 py-1.5 text-sm font-black uppercase tracking-wider text-[rgb(var(--gold-ink))]">
           Chapter test
           <span className="absolute -bottom-[0.4375rem] left-1/2 h-3 w-3 -translate-x-1/2 rotate-45 border-b-2 border-r-2 border-line bg-raised" />
         </span>
@@ -160,7 +163,7 @@ function TestNode({ unit, slug, index, isCurrent, open, onToggle, nodeRef }) {
                 </button>
               ) : (
                 <button
-                  className="btn w-full bg-raised text-gold"
+                  className="btn w-full bg-raised text-[rgb(var(--gold-ink))]"
                   style={{ boxShadow: "0 0.25rem 0 rgb(0 0 0 / .18)" }}
                   onClick={() => router.push(`/test?course=${encodeURIComponent(slug)}&unit=${unit.id}`)}
                   autoFocus
@@ -176,13 +179,7 @@ function TestNode({ unit, slug, index, isCurrent, open, onToggle, nodeRef }) {
   );
 }
 
-function readCourse() {
-  try {
-    return localStorage.getItem(COURSE_KEY) || "python";
-  } catch {
-    return "python";
-  }
-}
+const readCourse = currentCourse;
 
 /* ---------------------------------------------------------------- path node + popover */
 function LessonNode({
@@ -348,11 +345,48 @@ export default function Learn() {
   const [slug, setSlug] = useState(null);
   const [path, setPath] = useState(null);
   const [daily, setDaily] = useState(() => cached("/api/daily"));
+  const [quests, setQuests] = useState(() => cached("/api/quests"));
+  // "A streak freeze saved your streak" - shown once, on the day it happened
+  const [freezeSeen, setFreezeSeen] = useState(true);
+  useEffect(() => {
+    if (!user?.freeze_used_today) return;
+    try {
+      setFreezeSeen(localStorage.getItem("cg_freeze_seen") === new Date().toDateString());
+    } catch {
+      setFreezeSeen(false);
+    }
+  }, [user?.freeze_used_today]);
+  const dismissFreeze = () => {
+    setFreezeSeen(true);
+    try {
+      localStorage.setItem("cg_freeze_seen", new Date().toDateString());
+    } catch {
+      /* ignore */
+    }
+  };
+  // quests refresh whenever the panel opens (progress happens in lessons, elsewhere)
+  useEffect(() => {
+    api("/api/quests")
+      .then(setQuests)
+      .catch(() => {});
+  }, [railOpen]);
+  const questsLeft = quests ? quests.quests.some((q) => !q.done) : false;
   const [practice, setPractice] = useState(null);
   const [open, setOpen] = useState(null);
   const [error, setError] = useState("");
   const currentRef = useRef(null);
   const scrolledFor = useRef(null);
+
+  // the top-bar course menu switches course from anywhere: follow it
+  const [adding, setAdding] = useState(false);
+  useEffect(() => {
+    const onCourse = (e) => {
+      setPath((p) => (p?.slug === e.detail ? p : null));
+      setSlug(e.detail);
+    };
+    window.addEventListener(COURSE_EVENT, onCourse);
+    return () => window.removeEventListener(COURSE_EVENT, onCourse);
+  }, []);
 
   useEffect(() => {
     setSlug(readCourse());
@@ -464,23 +498,36 @@ export default function Learn() {
           className="fixed bottom-[calc(5.25rem+env(safe-area-inset-bottom))] right-3 z-20 grid h-12 w-12 place-items-center rounded-full border-2 border-line bg-raised text-primary shadow-lg transition-transform active:scale-95 focus:outline-none focus-visible:ring-4 focus-visible:ring-primary/40 lg:bottom-auto lg:right-0 lg:top-1/2 lg:h-12 lg:w-9 lg:-translate-y-1/2 lg:rounded-full lg:rounded-r-none lg:border-r-0 lg:active:scale-100 lg:hover:-translate-x-0.5"
         >
           <Icon name="target" className="h-5 w-5" />
+          {questsLeft && (
+            <span className="absolute right-1 top-1 h-2.5 w-2.5 rounded-full bg-flame ring-2 ring-raised" aria-hidden="true" />
+          )}
+          {questsLeft && <span className="sr-only">Daily quests left</span>}
         </button>
+        {user?.freeze_used_today && !freezeSeen && (
+          <div role="status" className="card tint-sky mb-6 flex items-center gap-3 p-4">
+            <IconTile icon="freeze" size="sm" />
+            <p className="flex-1 text-sm font-bold">
+              A streak freeze covered the day you missed - your {user.streak}-day streak is safe!
+            </p>
+            <button type="button" className="btn-ghost px-3 py-1 text-xs" onClick={dismissFreeze}>
+              Nice
+            </button>
+          </div>
+        )}
         {/* course picker */}
         <div
-          className="-mx-4 mb-6 flex gap-2 overflow-x-auto px-4 pb-3 [scrollbar-width:thin] sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0 sm:pb-0"
+          className="-mx-4 mb-6 flex snap-x gap-2 overflow-x-auto px-4 pb-3 [scrollbar-width:thin] sm:mx-0 sm:px-0"
           role="tablist"
           aria-label="Courses"
         >
-          {(courses || Array.from({ length: 5 }, () => null)).map((c, i) =>
+          {(courses ? myCourses(courses, slug) : Array.from({ length: 3 }, () => null)).map((c, i) =>
             c ? (
               <button
                 key={c.slug}
                 role="tab"
                 aria-selected={c.slug === slug}
-                onClick={() =>
-                  c.slug !== slug ? (setPath(null), setSlug(c.slug)) : null
-                }
-                className={`chip shrink-0 border-2 border-b-4 transition-colors active:translate-y-[0.125rem] ${courseTint(c.slug)} ${
+                onClick={() => c.slug !== slug && setCurrentCourse(c.slug)}
+                className={`chip shrink-0 snap-start border-2 border-b-4 transition-colors active:translate-y-[0.125rem] ${courseTint(c.slug)} ${
                   c.slug === slug
                     ? "border-primary bg-primary/10 text-primary"
                     : "border-line text-muted hover:border-primary/40 hover:bg-primary/5 hover:text-primary"
@@ -492,7 +539,26 @@ export default function Learn() {
               <div key={i} className="skeleton h-9 w-28 shrink-0 rounded-xl" />
             ),
           )}
+          {courses && (
+            <button
+              type="button"
+              onClick={() => setAdding(true)}
+              className="chip shrink-0 snap-start border-2 border-dashed border-primary/50 text-primary hover:bg-primary/5"
+            >
+              <span aria-hidden="true">+</span> Add a course
+            </button>
+          )}
         </div>
+        <AddCourseDialog
+          open={adding}
+          onClose={() => setAdding(false)}
+          courses={courses}
+          mine={courses ? myCourses(courses, slug) : []}
+          onPick={(s) => {
+            setAdding(false);
+            setCurrentCourse(s);
+          }}
+        />
         <ErrorNote>{error}</ErrorNote>
 
         {!path ? (
@@ -514,7 +580,7 @@ export default function Learn() {
                 (sec) => sec.units[0] === unit,
               );
               return (
-                // every unit has its own colour, like Duolingo (re-colours its banner, nodes and bubbles)
+                // every unit has its own colour (re-colours its banner, nodes and bubbles)
                 <section key={unit.id} className={`mb-14 ${UNIT_TINTS[ui % UNIT_TINTS.length]}`}>
                   {startsSection && (
                     <SectionHeader
@@ -523,7 +589,7 @@ export default function Learn() {
                       slug={path.slug}
                     />
                   )}
-                  {/* sticky unit banner, like Duolingo's section header */}
+                  {/* sticky unit banner: shows the current section while scrolling */}
                   <div
                     className="sticky top-[4.75rem] z-10 mb-14 flex items-center justify-between rounded-2xl bg-primary px-5 py-4 text-on-primary"
                     style={{
@@ -656,13 +722,15 @@ export default function Learn() {
           </p>
         </div>
 
+        <DailyQuests data={quests} />
+
         {practice && (
           <div className="card tint-violet card-accent p-5">
             <div className="mb-2 flex items-center justify-between">
               <h3 className="flex items-center gap-3 font-extrabold">
                 <IconTile icon="review" size="sm" /> Practice
               </h3>
-              {practice.due > 0 && <span className="chip border-2 border-flame text-flame">{practice.due} due</span>}
+              {practice.due > 0 && <span className="chip border-2 border-flame text-[rgb(var(--flame-ink))]">{practice.due} due</span>}
             </div>
             <p className="mb-4 text-sm font-semibold text-muted">
               {practice.total < 3

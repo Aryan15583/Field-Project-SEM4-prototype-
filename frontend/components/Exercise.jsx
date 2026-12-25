@@ -140,7 +140,7 @@ function Fill({ exercise, value, onChange, locked, result }) {
 }
 
 /**
- * Duolingo-style word bank. Each line is ONE motion element with a shared layoutId, so tapping it
+ * Tap-to-build word bank. Each line is ONE motion element with a shared layoutId, so tapping it
  * animates it (FLIP, transform-only) from the bank into the answer row and back. The bank keeps
  * an empty slot where a used tile was, so nothing else jumps around.
  */

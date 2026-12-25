@@ -7,6 +7,8 @@ import { useAuth } from "@/lib/auth";
 import { usePwa } from "@/lib/pwa";
 import { pace } from "@/lib/motionPace";
 import SmoothScroll from "./SmoothScroll";
+import CourseSwitcher from "./CourseSwitcher";
+import { FeedbackHost } from "./FeedbackDialog";
 import { Icon, Logo, StatPill, ThemeToggle } from "./ui";
 
 // each section has its own colour (a .tint-* class re-colours "primary" inside it - see globals.css)
@@ -54,7 +56,13 @@ export function UserStats() {
           DEBUG
         </span>
       )}
-      <StatPill icon="flame" value={user.streak} tone="flame" label="Day streak" infinite={user.debug} />
+      <StatPill
+        icon="flame"
+        value={user.streak}
+        tone="flame"
+        label={user.streak_freezes ? `Day streak (${user.streak_freezes} streak freeze${user.streak_freezes > 1 ? "s" : ""} ready)` : "Day streak"}
+        infinite={user.debug}
+      />
       <StatPill icon="bolt" value={user.xp_total} tone="gold" label="Total XP" infinite={user.debug} />
       <StatPill icon="heart" value={user.hearts} tone="bad" label="Hearts" infinite={user.debug} />
     </div>
@@ -102,6 +110,7 @@ export default function AppShell({ children }) {
           <Logo compact className="text-xl lg:hidden" />
           <span className="hidden lg:block" />
           <div className="flex items-center gap-2">
+            <CourseSwitcher />
             <UserStats />
             {isAdmin && (
               <Link href="/admin" aria-label="Admin" className="tint-red grid h-10 w-10 place-items-center rounded-xl text-primary hover:bg-surface lg:hidden">
@@ -112,6 +121,8 @@ export default function AppShell({ children }) {
           </div>
         </div>
       </header>
+
+      <FeedbackHost />
 
       <main className="overflow-x-clip px-4 pb-[calc(6.5rem+env(safe-area-inset-bottom))] pt-5 sm:pt-6 lg:ml-64 lg:pb-10">
         <div className="mx-auto max-w-5xl 3xl:max-w-6xl">

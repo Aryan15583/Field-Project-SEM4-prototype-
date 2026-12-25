@@ -69,6 +69,13 @@ def _claim(db: Session, user: User, today) -> bool:
     return res.rowcount == 1
 
 
+def _freeze_note(user: User) -> str:
+    n = user.streak_freezes or 0
+    if not n:
+        return ""
+    return f"(You have {n} streak freeze{'s' if n > 1 else ''}, so a missed day won't break it - but a lesson keeps the freeze for a busier day.)\n\n"
+
+
 def _message(user: User) -> tuple[str, str, str, dict[str, str]]:
     base = get_settings().public_url.rstrip("/")
     days = user.streak_current
@@ -78,6 +85,7 @@ def _message(user: User) -> tuple[str, str, str, dict[str, str]]:
     text = (
         f"Hi {user.name},\n\n"
         f"You're on a {days}-day coding streak - one short lesson today keeps it alive.\n\n"
+        f"{_freeze_note(user)}"
         f"Keep it going: {base}/learn\n\n"
         f"Don't want these reminders? Turn them off: {unsub_page}\n"
     )
@@ -85,6 +93,7 @@ def _message(user: User) -> tuple[str, str, str, dict[str, str]]:
         f"<p>{mailer.brand_html()}</p>"
         f"<p>Hi {escape(user.name)},</p>"
         f"<p>You're on a <strong>{days}-day</strong> coding streak - one short lesson today keeps it alive.</p>"
+        f"{('<p>' + escape(_freeze_note(user).strip()) + '</p>') if _freeze_note(user) else ''}"
         f'<p><a href="{escape(base)}/learn">Keep my streak going</a></p>'
         f'<p style="color:#666;font-size:12px">Don\'t want these reminders? <a href="{escape(unsub_page)}">Turn them off</a>.</p>'
     )

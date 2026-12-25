@@ -12,6 +12,8 @@ from ..models import (
     AuditLog,
     Certificate,
     ContestEntry,
+    DailyQuest,
+    LeagueResult,
     Feedback,
     Follow,
     Passkey,
@@ -56,6 +58,7 @@ def export(user: CurrentUser, db: DB, response: Response):
         },
         "progress": {
             "xp_total": user.xp_total, "streak_current": user.streak_current, "streak_best": user.streak_best, "hearts": user.hearts,
+            "streak_freezes": user.streak_freezes, "league_tier": user.league_tier,
             "badges": [{"badge": b.badge, "earned_at": _iso(b.earned_at)} for b in rows(UserBadge)],
             "lessons": [{"lesson_id": r.lesson_id, "completed": r.completed_count, "perfect": r.perfect, "tested_out": r.tested_out} for r in rows(UserLesson)],
             "tests": [{"target": r.target, "best_score": r.best_score, "attempts": r.attempts, "passed_at": _iso(r.passed_at)} for r in rows(UserTest)],
@@ -67,6 +70,8 @@ def export(user: CurrentUser, db: DB, response: Response):
         "certificates": [{"code": c.id, "course": c.course_title, "name": c.holder_name, "issued_at": _iso(c.issued_at)} for c in rows(Certificate)],
         "passkeys": [{"name": p.name, "created_at": _iso(p.created_at), "last_used_at": _iso(p.last_used_at)} for p in rows(Passkey)],
         "following": [f.followee_id for f in db.scalars(select(Follow).where(Follow.follower_id == user.id))],
+        "league_results": [{"week": r.week.isoformat(), "tier": r.tier, "new_tier": r.new_tier, "rank": r.rank, "xp": r.xp} for r in rows(LeagueResult)],
+        "daily_quests": [{"day": q.day.isoformat(), "quest": q.key, "target": q.target, "progress": q.progress, "completed_at": _iso(q.completed_at)} for q in rows(DailyQuest)],
         "feedback": [{"category": f.category, "rating": f.rating, "message": f.message, "page": f.page, "status": f.status, "sent_at": _iso(f.created_at)} for f in rows(Feedback)],
     }
 

@@ -23,7 +23,7 @@ export function usePasteGuard() {
     setBlocked((n) => n + 1);
   };
   const note = blocked ? (
-    <p role="status" className="mt-2 text-sm font-bold text-gold">
+    <p role="status" className="mt-2 text-sm font-bold text-[rgb(var(--c-amber))]">
       Pasting is turned off here - type it out yourself, that's how it sticks!
     </p>
   ) : null;
@@ -60,6 +60,9 @@ const paths = {
   lock: "M7 10V7a5 5 0 0 1 10 0v3h1a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V11a1 1 0 0 1 1-1zm2 0h6V7a3 3 0 0 0-6 0z",
   check: "M9.5 16.2 5.3 12l-1.4 1.4 5.6 5.6L20.1 8.4 18.7 7z",
   star: "M12 2.5l2.9 6 6.6.8-4.9 4.6 1.3 6.6L12 17.3l-5.9 3.2 1.3-6.6L2.5 9.3l6.6-.8z",
+  chevron: "M6.4 8.6 12 14.2l5.6-5.6L19 10l-7 7-7-7z",
+  freeze: "M11 2h2v20h-2zM2 11h20v2H2zM4.9 6.3l1.4-1.4 12.8 12.8-1.4 1.4zM17.7 4.9l1.4 1.4L6.3 19.1l-1.4-1.4z",
+  bookmark: "M6 2.5h12a1 1 0 0 1 1 1v18l-7-4.6-7 4.6v-18a1 1 0 0 1 1-1z",
   x: "M18.3 5.7 12 12l6.3 6.3-1.4 1.4L10.6 13.4 4.3 19.7l-1.4-1.4L9.2 12 2.9 5.7l1.4-1.4 6.3 6.3 6.3-6.3z",
   bulb: "M9 21h6v-1H9zm3-19a7 7 0 0 0-4 12.7V17a1 1 0 0 0 1 1h6a1 1 0 0 0 1-1v-2.3A7 7 0 0 0 12 2z",
   logout: "M10 17l1.4-1.4-2.6-2.6H20v-2H8.8l2.6-2.6L10 7l-5 5zM4 3h8v2H4v14h8v2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z",
@@ -193,7 +196,7 @@ export function AnimatedNumber({ value, duration = 0.6 }) {
 }
 
 export function StatPill({ icon, value, tone, label, infinite = false }) {
-  const tones = { flame: "bg-flame/10 text-flame", bad: "bg-bad/10 text-bad", primary: "bg-primary/10 text-primary", gold: "bg-gold/10 text-gold" };
+  const tones = { flame: "bg-flame/10 text-[rgb(var(--c-orange))]", bad: "bg-bad/10 text-bad", primary: "bg-primary/10 text-primary", gold: "bg-gold/10 text-[rgb(var(--c-amber))]" };
   return (
     <span className={`chip ${tones[tone]}`} title={label} aria-label={`${label}: ${infinite ? "unlimited" : value}`}>
       <motion.span key={value} initial={{ scale: 1.35 }} animate={{ scale: 1 }} transition={{ type: "spring", stiffness: 500, damping: 15 }}>

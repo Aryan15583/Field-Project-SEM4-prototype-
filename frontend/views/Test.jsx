@@ -41,7 +41,7 @@ function Result({ test, result, onRetry, onDone }) {
           <Mascot size={160} mood={result.passed ? "celebrate" : "sad"} />
         </motion.div>
         <motion.h1
-          className={`mt-6 text-3xl font-black sm:text-4xl ${result.passed ? "text-gold" : "text-ink"}`}
+          className={`mt-6 text-3xl font-black sm:text-4xl ${result.passed ? "text-[rgb(var(--gold-ink))]" : "text-ink"}`}
           initial={{ y: 20, opacity: 0 }}
           animate={{ y: 0, opacity: 1 }}
           transition={{ delay: 0.2, duration: 0.35, ease: EASE }}
@@ -65,7 +65,7 @@ function Result({ test, result, onRetry, onDone }) {
           </div>
           <div className="overflow-hidden rounded-2xl bg-gold">
             <p className="py-1 text-[0.6875rem] font-black uppercase text-white">XP</p>
-            <p className="m-[0.125rem] mt-0 flex items-center justify-center gap-1 rounded-xl bg-bg py-3 text-xl font-black text-gold">
+            <p className="m-[0.125rem] mt-0 flex items-center justify-center gap-1 rounded-xl bg-bg py-3 text-xl font-black text-[rgb(var(--gold-ink))]">
               <Icon name="bolt" className="h-5 w-5" />+{result.xp_awarded}
             </p>
           </div>
@@ -77,7 +77,7 @@ function Result({ test, result, onRetry, onDone }) {
               🎓
             </span>
             <span>
-              <span className="block font-black text-gold">Course complete - certificate earned!</span>
+              <span className="block font-black text-[rgb(var(--c-amber))]">Course complete - certificate earned!</span>
               <span className="text-sm font-semibold text-muted">View and share your {result.certificate.course} certificate</span>
             </span>
           </a>

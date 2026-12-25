@@ -26,6 +26,10 @@ BADGES: dict[str, dict] = {
 }
 
 
+MAX_FREEZES = 2
+FREEZE_EVERY = 7  # a new streak freeze for every 7 days of streak (up to MAX_FREEZES)
+
+
 def today() -> date:
     return datetime.now(timezone.utc).date()
 
@@ -59,8 +63,20 @@ def lose_heart(user: User) -> None:
     user.hearts = max(0, user.hearts - 1)
 
 
+def _missed_days(user: User, d: date) -> int:
+    """Whole days with no activity between the last active day and d (0 if active yesterday or today)."""
+    if user.last_active_date is None:
+        return 0
+    return max(0, (d - user.last_active_date).days - 1)
+
+
 def current_streak(user: User) -> int:
-    if user.last_active_date is None or user.last_active_date < today() - timedelta(days=1):
+    """The streak as the learner sees it. Missed days that their streak freezes can still cover keep it alive;
+    the freezes are only spent when they next earn XP (see award_xp)."""
+    if user.last_active_date is None:
+        return 0
+    missed = _missed_days(user, today())
+    if missed and missed > (user.streak_freezes or 0):
         return 0
     return user.streak_current
 
@@ -72,9 +88,26 @@ def award_xp(db: Session, user: User, amount: int, reason: str) -> None:
     user.xp_total += amount
     d = today()
     if user.last_active_date != d:
-        user.streak_current = user.streak_current + 1 if user.last_active_date == d - timedelta(days=1) else 1
+        missed = _missed_days(user, d)
+        if user.last_active_date is None:
+            user.streak_current = 1
+        elif missed == 0:
+            user.streak_current += 1
+        elif missed <= (user.streak_freezes or 0):
+            # streak freezes cover the missed days: spend one per day and carry on
+            user.streak_freezes -= missed
+            user.last_freeze_used_on = d
+            user.streak_current += 1
+        else:
+            user.streak_current = 1
         user.last_active_date = d
+        if user.streak_current % FREEZE_EVERY == 0 and (user.streak_freezes or 0) < MAX_FREEZES:
+            user.streak_freezes = (user.streak_freezes or 0) + 1
     user.streak_best = max(user.streak_best, user.streak_current)
+    if reason != "quests":  # (the quests bonus itself must not count towards the XP quest)
+        from . import quests
+
+        quests.progress(db, user, "xp", amount)
 
 
 def grant_badge(db: Session, user: User, key: str, earned: list[str]) -> None:

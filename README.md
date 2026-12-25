@@ -1,6 +1,6 @@
 # Codeingo `</>`
 
-**Duolingo, but for coding.** Codeingo is a gamified coding-learning platform: bite-sized lessons,
+**Short coding lessons where you write and run real code.** Codeingo is a gamified coding-learning platform: bite-sized lessons,
 instant feedback, XP, streaks, hearts, badges, daily challenges, a weekly leaderboard and AI hints,
 across **Python, JavaScript, TypeScript, Java, C++, C, SQL, HTML/CSS, Git and Data Structures & Algorithms**.
 
@@ -34,7 +34,7 @@ frontend, **FastAPI (Python) + PostgreSQL** backend, REST + JWT, optional LLM tu
 - **Real code, really run** - every lesson ends with a program the learner writes and runs:
   Python (Pyodide/WebAssembly), JavaScript, SQL (SQLite/WebAssembly) and HTML/CSS run **in the browser**;
   Java, C and C++ run in an optional **sandboxed server runner** (Piston) - or fall back to pattern checks.
-- **Learning path** - courses → sections → units → lessons, unlocked in order, on a winding Duolingo-style map with
+- **Learning path** - courses → sections → units → lessons, unlocked in order, on a winding path map with
   section headers, per-section progress and quick jumps between sections.
 - **Chapter tests** - every unit ends with an 8-question test (6 to pass) drawn from its lessons; passing unlocks the
   next unit. **Readiness tests** - 15 questions (12 to pass) on everything before Intermediate or Advanced: pass to
@@ -67,7 +67,7 @@ frontend, **FastAPI (Python) + PostgreSQL** backend, REST + JWT, optional LLM tu
   (root size 112.5% at 1920px, 125% at 2400px - e.g. 2560×1440 - and 150% at 3200px). Everything is vector, so it stays sharp.
 - **Codi, the pixel-art mascot** - blue in light mode, green-on-terminal in dark mode; bobs, blinks, follows your
   cursor, reacts to right/wrong answers, thinks while a hint loads, celebrates finished lessons and hops when tapped.
-- **Duolingo-style feel at 60 fps** - springy 3D buttons, tap-to-open lesson popovers, sticky unit banners,
+- **Playful, game-like feel at 60 fps** - springy 3D buttons, tap-to-open lesson popovers, sticky unit banners,
   word-bank tiles that fly into place, sliding exercise cards, slide-up feedback sheet, "N in a row" combos,
   heart-loss and XP count-up animations, confetti finish, sound effects & haptics (toggle in Profile).
   Every animation moves only `transform`/`opacity` (compositor-only) via [Motion](https://motion.dev), respects

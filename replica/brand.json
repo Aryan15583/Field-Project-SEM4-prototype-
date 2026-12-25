@@ -1,0 +1,6 @@
+{
+  "_about": "Names, domains and colours that must not appear in Codeingo before launch. Used by replica-brand's sweep.py, replica-launch's listing.py and replica-deploy. Run: python -X utf8 ~/.claude/skills/replica-brand/sweep.py . --config replica/brand.json",
+  "avoid": ["Duolingo", "Duo the Owl"],
+  "domains": ["duolingo.com"],
+  "colors": ["#58CC02", "#58A700", "#89E219", "#1CB0F6", "#FF4B4B", "#FFC800"]
+}

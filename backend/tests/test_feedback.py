@@ -22,10 +22,11 @@ def test_learner_sends_feedback_and_admin_reads_it(client):
 
     enroll(client, "admin@example.com", "Ada")  # an owner (ADMIN_EMAILS) is an admin
     data = client.get("/api/admin/feedback").json()
-    assert data["counts"] == {"new": 1, "read": 0, "done": 0}
+    assert data["counts"] == {"new": 1, "read": 0, "done": 0, "starred": 0, "bookmarked": 0}
     item = data["items"][0]
     assert item["id"] == fid and item["category"] == "idea" and item["rating"] == 4 and item["page"] == "Learn"
     assert item["user"]["email"] == "bob@example.com" and item["status"] == "new"
+    assert item["starred"] is False and item["bookmarked"] is False
 
     assert client.post(f"/api/admin/feedback/{fid}/status", json={"status": "done"}).json() == {"ok": True, "status": "done"}
     assert client.get("/api/admin/feedback?status=new").json()["items"] == []
@@ -35,6 +36,37 @@ def test_learner_sends_feedback_and_admin_reads_it(client):
     with SessionLocal() as db:
         events = set(db.scalars(select(AuditLog.event)))
     assert {"feedback_sent", "admin_feedback_status", "admin_feedback_delete"} <= events
+
+
+def test_admin_stars_and_bookmarks_feedback(client):
+    enroll(client, "bob@example.com", "Bob")
+    first = _send(client).json()["id"]
+    second = _send(client, category="bug", message="The run button does nothing on Safari.").json()["id"]
+    # learners can't flag anything
+    assert client.post(f"/api/admin/feedback/{first}/flags", json={"starred": True}).status_code == 404
+    client.post("/api/auth/logout")
+
+    enroll(client, "admin@example.com", "Ada")
+    r = client.post(f"/api/admin/feedback/{first}/flags", json={"starred": True})
+    assert r.json() == {"ok": True, "starred": True, "bookmarked": False}
+    r = client.post(f"/api/admin/feedback/{second}/flags", json={"bookmarked": True})
+    assert r.json() == {"ok": True, "starred": False, "bookmarked": True}
+
+    data = client.get("/api/admin/feedback").json()
+    assert data["counts"]["starred"] == 1 and data["counts"]["bookmarked"] == 1
+    assert [i["id"] for i in client.get("/api/admin/feedback?status=starred").json()["items"]] == [first]
+    assert [i["id"] for i in client.get("/api/admin/feedback?status=bookmarked").json()["items"]] == [second]
+
+    # flags are independent of read/done, and can be turned off again
+    client.post(f"/api/admin/feedback/{first}/status", json={"status": "done"})
+    assert client.get("/api/admin/feedback?status=starred").json()["items"][0]["status"] == "done"
+    assert client.post(f"/api/admin/feedback/{first}/flags", json={"starred": False}).json()["starred"] is False
+    assert client.get("/api/admin/feedback?status=starred").json()["items"] == []
+
+    assert client.post(f"/api/admin/feedback/{first}/flags", json={}).status_code == 422  # nothing to change
+    assert client.post("/api/admin/feedback/99999/flags", json={"starred": True}).status_code == 404
+    with SessionLocal() as db:
+        assert db.scalar(select(func.count()).select_from(AuditLog).where(AuditLog.event == "admin_feedback_flags")) == 3
 
 
 def test_feedback_needs_sign_in_and_valid_input(client):

@@ -87,6 +87,7 @@ _ADDED_COLUMNS = {
     "user_lessons": {"tested_out": "BOOLEAN DEFAULT FALSE"},
     "lesson_attempts": {"chances": "JSON"},
     "certificates": {"debug": "BOOLEAN DEFAULT FALSE"},
+    "feedback": {"starred": "BOOLEAN DEFAULT FALSE", "bookmarked": "BOOLEAN DEFAULT FALSE"},
     # existing accounts were all enrolled with an authenticator app
     "users": {
         "mfa_method": "VARCHAR(10) DEFAULT 'totp'",
@@ -100,6 +101,10 @@ _ADDED_COLUMNS = {
         "reminder_emails": "BOOLEAN DEFAULT TRUE",
         "last_reminder_on": "DATE",
         "debug_mode": "BOOLEAN DEFAULT FALSE",
+        "streak_freezes": "INTEGER DEFAULT 1",  # every existing learner starts with one freeze
+        "last_freeze_used_on": "DATE",
+        "quest_bonus_on": "DATE",
+        "league_tier": "INTEGER DEFAULT 0",
     },
 }
 
