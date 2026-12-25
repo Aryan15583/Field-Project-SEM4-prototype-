@@ -1,5 +1,6 @@
 "use client";
 
+import ScrollRow from "@/components/ScrollRow";
 import { useCallback, useEffect, useState } from "react";
 import { api } from "@/lib/api";
 import { ErrorNote, Icon, Modal, PageTitle, Spinner } from "@/components/ui";
@@ -569,7 +570,7 @@ export default function Admin() {
   return (
     <div className="tint-red">
       <PageTitle icon="shield" title="Admin" subtitle="Content, users, feedback and the security log." />
-      <div className="mb-6 flex gap-2" role="tablist">
+      <ScrollRow label="Admin sections" selectedKey={tab} outerClassName="-mx-4 mb-6 sm:mx-0" className="px-4 pb-2 sm:px-0">
         {[
           ["content", "Content"],
           ["users", "Users"],
@@ -578,11 +579,11 @@ export default function Admin() {
           ["debug", "Debug mode"],
           ["email", "Email check"],
         ].map(([k, label]) => (
-          <button key={k} role="tab" aria-selected={tab === k} onClick={() => setTab(k)} className={`chip border-2 ${tab === k ? "border-primary bg-primary/10 text-primary" : "border-line text-muted"}`}>
+          <button key={k} role="tab" aria-selected={tab === k} onClick={() => setTab(k)} className={`chip shrink-0 border-2 ${tab === k ? "border-primary bg-primary/10 text-primary" : "border-line text-muted"}`}>
             {label}
           </button>
         ))}
-      </div>
+      </ScrollRow>
       {tab === "content" && <Content />}
       {tab === "users" && <Users />}
       {tab === "feedback" && <Feedback onCounts={setFbCounts} />}
