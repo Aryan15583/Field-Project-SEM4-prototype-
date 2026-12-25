@@ -430,4 +430,7 @@ class Feedback(Base):
     message: Mapped[str] = mapped_column(Text)
     page: Mapped[str | None] = mapped_column(String(200))  # optional: which screen it is about
     status: Mapped[str] = mapped_column(String(8), default="new", index=True)  # new | read | done
+    # admin-only markers, shared by every admin and independent of status: starred = important, bookmarked = saved for later
+    starred: Mapped[bool] = mapped_column(Boolean, default=False)
+    bookmarked: Mapped[bool] = mapped_column(Boolean, default=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, index=True)

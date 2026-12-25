@@ -87,6 +87,7 @@ _ADDED_COLUMNS = {
     "user_lessons": {"tested_out": "BOOLEAN DEFAULT FALSE"},
     "lesson_attempts": {"chances": "JSON"},
     "certificates": {"debug": "BOOLEAN DEFAULT FALSE"},
+    "feedback": {"starred": "BOOLEAN DEFAULT FALSE", "bookmarked": "BOOLEAN DEFAULT FALSE"},
     # existing accounts were all enrolled with an authenticator app
     "users": {
         "mfa_method": "VARCHAR(10) DEFAULT 'totp'",
