@@ -4,7 +4,9 @@ import { AnimatePresence, motion } from "motion/react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
+import { AddCourseDialog } from "@/components/CourseSwitcher";
 import DailyQuests from "@/components/DailyQuests";
+import { COURSE_EVENT, currentCourse, myCourses, setCurrentCourse } from "@/lib/courses";
 import { courseTint, ErrorNote, Icon, IconTile, Mascot, ProgressBar } from "@/components/ui";
 import { api, cached } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
@@ -177,13 +179,7 @@ function TestNode({ unit, slug, index, isCurrent, open, onToggle, nodeRef }) {
   );
 }
 
-function readCourse() {
-  try {
-    return localStorage.getItem(COURSE_KEY) || "python";
-  } catch {
-    return "python";
-  }
-}
+const readCourse = currentCourse;
 
 /* ---------------------------------------------------------------- path node + popover */
 function LessonNode({
@@ -381,6 +377,17 @@ export default function Learn() {
   const currentRef = useRef(null);
   const scrolledFor = useRef(null);
 
+  // the top-bar course menu switches course from anywhere: follow it
+  const [adding, setAdding] = useState(false);
+  useEffect(() => {
+    const onCourse = (e) => {
+      setPath((p) => (p?.slug === e.detail ? p : null));
+      setSlug(e.detail);
+    };
+    window.addEventListener(COURSE_EVENT, onCourse);
+    return () => window.removeEventListener(COURSE_EVENT, onCourse);
+  }, []);
+
   useEffect(() => {
     setSlug(readCourse());
     api("/api/courses")
@@ -509,20 +516,18 @@ export default function Learn() {
         )}
         {/* course picker */}
         <div
-          className="-mx-4 mb-6 flex gap-2 overflow-x-auto px-4 pb-3 [scrollbar-width:thin] sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0 sm:pb-0"
+          className="-mx-4 mb-6 flex snap-x gap-2 overflow-x-auto px-4 pb-3 [scrollbar-width:thin] sm:mx-0 sm:px-0"
           role="tablist"
           aria-label="Courses"
         >
-          {(courses || Array.from({ length: 5 }, () => null)).map((c, i) =>
+          {(courses ? myCourses(courses, slug) : Array.from({ length: 3 }, () => null)).map((c, i) =>
             c ? (
               <button
                 key={c.slug}
                 role="tab"
                 aria-selected={c.slug === slug}
-                onClick={() =>
-                  c.slug !== slug ? (setPath(null), setSlug(c.slug)) : null
-                }
-                className={`chip shrink-0 border-2 border-b-4 transition-colors active:translate-y-[0.125rem] ${courseTint(c.slug)} ${
+                onClick={() => c.slug !== slug && setCurrentCourse(c.slug)}
+                className={`chip shrink-0 snap-start border-2 border-b-4 transition-colors active:translate-y-[0.125rem] ${courseTint(c.slug)} ${
                   c.slug === slug
                     ? "border-primary bg-primary/10 text-primary"
                     : "border-line text-muted hover:border-primary/40 hover:bg-primary/5 hover:text-primary"
@@ -534,7 +539,26 @@ export default function Learn() {
               <div key={i} className="skeleton h-9 w-28 shrink-0 rounded-xl" />
             ),
           )}
+          {courses && (
+            <button
+              type="button"
+              onClick={() => setAdding(true)}
+              className="chip shrink-0 snap-start border-2 border-dashed border-primary/50 text-primary hover:bg-primary/5"
+            >
+              <span aria-hidden="true">+</span> Add a course
+            </button>
+          )}
         </div>
+        <AddCourseDialog
+          open={adding}
+          onClose={() => setAdding(false)}
+          courses={courses}
+          mine={courses ? myCourses(courses, slug) : []}
+          onPick={(s) => {
+            setAdding(false);
+            setCurrentCourse(s);
+          }}
+        />
         <ErrorNote>{error}</ErrorNote>
 
         {!path ? (

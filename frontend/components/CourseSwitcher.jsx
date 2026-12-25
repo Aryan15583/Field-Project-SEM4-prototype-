@@ -1,0 +1,162 @@
+"use client";
+
+import { AnimatePresence, motion } from "motion/react";
+import { usePathname, useRouter } from "next/navigation";
+import { useEffect, useRef, useState } from "react";
+import { api, cached } from "@/lib/api";
+import { COURSE_EVENT, currentCourse, myCourses, setCurrentCourse } from "@/lib/courses";
+import { courseTint, Icon, Modal } from "./ui";
+
+/** A course's emoji on its own colour: the course "flag". */
+export function CourseBadge({ course, size = "h-9 w-9 text-xl" }) {
+  return (
+    <span className={`${courseTint(course.slug)} grid ${size} shrink-0 place-items-center rounded-xl border-2 border-primary/40 bg-primary/15`} aria-hidden="true">
+      {course.icon}
+    </span>
+  );
+}
+
+/** Pick a course you haven't added yet. */
+export function AddCourseDialog({ open, onClose, courses, mine, onPick }) {
+  const others = (courses || []).filter((c) => !mine.some((m) => m.slug === c.slug));
+  return (
+    <Modal open={open} onClose={onClose} label="Add a course">
+      <div className="mb-4 flex items-center justify-between">
+        <h2 className="text-xl font-black">Add a course</h2>
+        <button type="button" onClick={onClose} aria-label="Close" className="grid h-9 w-9 place-items-center rounded-xl text-muted hover:bg-surface">
+          ✕
+        </button>
+      </div>
+      {others.length === 0 ? (
+        <p className="text-sm font-semibold text-muted">You&apos;ve added every course. Impressive!</p>
+      ) : (
+        <ul className="max-h-[60vh] space-y-2 overflow-y-auto pr-1">
+          {others.map((c) => (
+            <li key={c.slug}>
+              <button
+                type="button"
+                onClick={() => onPick(c.slug)}
+                className="flex w-full items-center gap-3 rounded-2xl border-2 border-line p-3 text-left transition-colors hover:border-primary/40 hover:bg-surface focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/30"
+              >
+                <CourseBadge course={c} size="h-11 w-11 text-2xl" />
+                <span className="min-w-0 flex-1">
+                  <span className="block font-extrabold">{c.title}</span>
+                  <span className="block truncate text-xs font-semibold text-muted">{c.description}</span>
+                </span>
+                <span className="text-xs font-bold text-muted">{c.lessons} lessons</span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </Modal>
+  );
+}
+
+/** Top-bar course menu: your current course's badge; open it to switch course or add one. */
+export default function CourseSwitcher() {
+  const router = useRouter();
+  const pathname = usePathname();
+  const [courses, setCourses] = useState(() => cached("/api/courses"));
+  const [current, setCurrent] = useState("python");
+  const [open, setOpen] = useState(false);
+  const [adding, setAdding] = useState(false);
+  const box = useRef(null);
+
+  useEffect(() => {
+    setCurrent(currentCourse());
+    const onCourse = (e) => setCurrent(e.detail);
+    window.addEventListener(COURSE_EVENT, onCourse);
+    return () => window.removeEventListener(COURSE_EVENT, onCourse);
+  }, []);
+  useEffect(() => {
+    api("/api/courses")
+      .then(setCourses)
+      .catch(() => {});
+  }, [open]); // refresh progress when the menu opens
+  useEffect(() => {
+    if (!open) return undefined;
+    const onDown = (e) => box.current && !box.current.contains(e.target) && setOpen(false);
+    const onKey = (e) => e.key === "Escape" && setOpen(false);
+    document.addEventListener("pointerdown", onDown);
+    window.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("pointerdown", onDown);
+      window.removeEventListener("keydown", onKey);
+    };
+  }, [open]);
+
+  const course = courses?.find((c) => c.slug === current);
+  if (!course) return null;
+  const mine = myCourses(courses, current);
+
+  const pick = (slug) => {
+    setOpen(false);
+    setAdding(false);
+    setCurrentCourse(slug);
+    if (pathname !== "/learn") router.push("/learn");
+  };
+
+  return (
+    <div ref={box} className="relative">
+      <button
+        type="button"
+        onClick={() => setOpen((o) => !o)}
+        aria-haspopup="true"
+        aria-expanded={open}
+        aria-label={`Course: ${course.title}. Switch or add a course`}
+        title="Switch course"
+        className="flex items-center gap-1 rounded-xl p-0.5 hover:bg-surface focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/30"
+      >
+        <CourseBadge course={course} size="h-8 w-8 text-lg sm:h-9 sm:w-9 sm:text-xl" />
+        <Icon name="chevron" className={`hidden h-4 w-4 text-muted transition-transform sm:block ${open ? "rotate-180" : ""}`} />
+      </button>
+      <AnimatePresence>
+        {open && (
+          <motion.div
+            initial={{ opacity: 0, y: -6, scale: 0.98 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: -6, scale: 0.98 }}
+            transition={{ duration: 0.15 }}
+            className="card fixed inset-x-3 top-[calc(3.75rem+env(safe-area-inset-top))] z-40 p-2 shadow-2xl sm:absolute sm:inset-x-auto sm:right-0 sm:top-full sm:mt-2 sm:w-72"
+          >
+            <p className="px-3 pb-1 pt-2 text-xs font-black uppercase tracking-widest text-muted">My courses</p>
+            <ul>
+              {mine.map((c) => (
+                <li key={c.slug}>
+                  <button
+                    type="button"
+                    onClick={() => pick(c.slug)}
+                    aria-current={c.slug === current ? "true" : undefined}
+                    className={`flex w-full items-center gap-3 rounded-xl px-3 py-2 text-left hover:bg-surface focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/30 ${c.slug === current ? "bg-primary/10" : ""}`}
+                  >
+                    <CourseBadge course={c} />
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate font-extrabold">{c.title}</span>
+                      <span className="block text-xs font-semibold text-muted">
+                        {c.completed}/{c.lessons} lessons
+                      </span>
+                    </span>
+                    {c.slug === current && <Icon name="check" className="h-5 w-5 text-primary" />}
+                  </button>
+                </li>
+              ))}
+            </ul>
+            <div className="my-1 border-t-2 border-line" />
+            <button
+              type="button"
+              onClick={() => (setOpen(false), setAdding(true))}
+              className="flex w-full items-center gap-3 rounded-xl px-3 py-2 font-extrabold text-primary hover:bg-surface focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/30"
+            >
+              <span className="grid h-9 w-9 place-items-center rounded-xl border-2 border-dashed border-primary/50 text-xl" aria-hidden="true">
+                +
+              </span>
+              Add a course
+            </button>
+          </motion.div>
+        )}
+      </AnimatePresence>
+      <AddCourseDialog open={adding} onClose={() => setAdding(false)} courses={courses} mine={mine} onPick={pick} />
+    </div>
+  );
+}
