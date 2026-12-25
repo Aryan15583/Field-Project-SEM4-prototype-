@@ -45,9 +45,10 @@ export function addCourse(slug) {
   if (!list.includes(slug)) write(ADDED_KEY, JSON.stringify([...list, slug]));
 }
 
-/** Your courses, in catalog order: ones you added, started, or are on now. */
-export function myCourses(courses, current = currentCourse()) {
+/** Your courses, in catalog order: ones you added, started, or are on now (admin debug mode: every course). */
+export function myCourses(courses, current = currentCourse(), debug = false) {
   if (!courses) return [];
+  if (debug) return courses;
   const added = new Set(addedCourses());
   return courses.filter((c) => c.slug === current || c.completed > 0 || added.has(c.slug));
 }

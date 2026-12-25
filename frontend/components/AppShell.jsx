@@ -52,8 +52,9 @@ export function UserStats() {
   return (
     <div className="flex items-center gap-0.5 sm:gap-1 [&_.chip]:px-2 [&_.chip]:py-1 sm:[&_.chip]:px-3 sm:[&_.chip]:py-1.5">
       {user.debug && (
-        <span className="chip bg-gold/20 text-ink" title="Admin debug mode: everything unlocked, nothing is saved">
-          DEBUG
+        <span className="chip bg-gold/20 text-ink" title="Admin debug mode: everything unlocked, nothing is saved" aria-label="Debug mode on">
+          <span className="sm:hidden" aria-hidden="true">🐞</span>
+          <span className="hidden sm:inline" aria-hidden="true">DEBUG</span>
         </span>
       )}
       <StatPill
@@ -106,18 +107,19 @@ export default function AppShell({ children }) {
 
       {/* top bar */}
       <header className="sticky top-0 z-30 border-b-2 border-line bg-bg/90 pt-[env(safe-area-inset-top)] backdrop-blur lg:ml-64">
-        <div className="mx-auto flex h-14 max-w-5xl 3xl:max-w-6xl items-center justify-between gap-2 px-3 sm:h-16 sm:px-4">
+        <div className="mx-auto flex h-14 max-w-5xl 3xl:max-w-6xl items-center justify-between gap-1.5 px-2.5 sm:h-16 sm:gap-2 sm:px-4">
           <Logo compact className="text-xl lg:hidden" />
           <span className="hidden lg:block" />
-          <div className="flex items-center gap-2">
+          <div className="flex min-w-0 items-center gap-1 sm:gap-2">
             <CourseSwitcher />
             <UserStats />
             {isAdmin && (
-              <Link href="/admin" aria-label="Admin" className="tint-red grid h-10 w-10 place-items-center rounded-xl text-primary hover:bg-surface lg:hidden">
+              <Link href="/admin" aria-label="Admin" className="tint-red grid h-9 w-9 shrink-0 place-items-center rounded-xl text-primary hover:bg-surface sm:h-10 sm:w-10 lg:hidden">
                 <Icon name="shield" className="h-6 w-6" />
               </Link>
             )}
-            <ThemeToggle className="lg:hidden" />
+            {/* phones: the theme switch lives in Profile, to keep the top bar on one line */}
+            <ThemeToggle className="hidden sm:grid lg:hidden" />
           </div>
         </div>
       </header>

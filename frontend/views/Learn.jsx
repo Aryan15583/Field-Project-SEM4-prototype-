@@ -520,7 +520,7 @@ export default function Learn() {
           role="tablist"
           aria-label="Courses"
         >
-          {(courses ? myCourses(courses, slug) : Array.from({ length: 3 }, () => null)).map((c, i) =>
+          {(courses ? myCourses(courses, slug, !!user?.debug) : Array.from({ length: 3 }, () => null)).map((c, i) =>
             c ? (
               <button
                 key={c.slug}
@@ -539,7 +539,7 @@ export default function Learn() {
               <div key={i} className="skeleton h-9 w-28 shrink-0 rounded-xl" />
             ),
           )}
-          {courses && (
+          {courses && !user?.debug && (
             <button
               type="button"
               onClick={() => setAdding(true)}
