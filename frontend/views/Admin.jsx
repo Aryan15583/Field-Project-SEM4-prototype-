@@ -6,6 +6,7 @@ import { api } from "@/lib/api";
 import { ErrorNote, Icon, Modal, PageTitle, Spinner } from "@/components/ui";
 import { useAuth } from "@/lib/auth";
 import ContentEditor from "@/components/admin/ContentEditor";
+import { FeedbackTrends, LessonStats } from "@/components/admin/Insights";
 
 const Content = ContentEditor;
 
@@ -466,6 +467,7 @@ function Feedback({ onCounts }) {
 
   return (
     <div className="space-y-4">
+      <FeedbackTrends />
       <div className="flex flex-wrap gap-2" role="tablist" aria-label="Filter feedback">
         {[
           ["new", "New"],
@@ -569,10 +571,11 @@ export default function Admin() {
   }, []);
   return (
     <div className="tint-red">
-      <PageTitle icon="shield" title="Admin" subtitle="Content, users, feedback and the security log." />
+      <PageTitle icon="shield" title="Admin" subtitle="Content, lesson stats, users, feedback and the security log." />
       <ScrollRow label="Admin sections" selectedKey={tab} outerClassName="-mx-4 mb-6 sm:mx-0" className="px-4 pb-2 sm:px-0">
         {[
           ["content", "Content"],
+          ["stats", "Lesson stats"],
           ["users", "Users"],
           ["feedback", fbCounts?.new ? `Feedback (${fbCounts.new})` : "Feedback"],
           ["audit", "Security log"],
@@ -585,6 +588,7 @@ export default function Admin() {
         ))}
       </ScrollRow>
       {tab === "content" && <Content />}
+      {tab === "stats" && <LessonStats />}
       {tab === "users" && <Users />}
       {tab === "feedback" && <Feedback onCounts={setFbCounts} />}
       {tab === "audit" && <Audit />}
