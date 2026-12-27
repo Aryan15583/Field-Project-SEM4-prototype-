@@ -107,6 +107,9 @@ function Finished({ result, elapsed, accuracy, onContinue }) {
         >
           {result.perfect ? "Perfect lesson!" : "Lesson complete!"}
         </motion.h1>
+        {!result.perfect && result.mistakes === 0 && result.hinted > 0 && (
+          <p className="mt-2 text-sm font-semibold text-muted">No mistakes - the big hint just cost the perfect bonus. Try the next one without it!</p>
+        )}
         <div className="mt-8 grid w-full grid-cols-3 gap-3">
           {stats.map((s, i) => (
             <motion.div
@@ -196,8 +199,9 @@ function HintHelper({ hint, askHint }) {
               </div>
             )}
             {!hint.loading && hint.more && (
-              <button type="button" className="btn-link block text-sm" onClick={() => askHint(items.length + 1)}>
+              <button type="button" className="btn-link block text-left text-sm" onClick={() => askHint(items.length + 1)}>
                 I need a bigger hint ({items.length + 1} of 3)
+                {items.length + 1 === 3 && <span className="block text-xs font-semibold text-muted">Nearly gives the answer away - this lesson won&apos;t count as perfect (no +5 XP bonus).</span>}
               </button>
             )}
           </div>
@@ -226,6 +230,7 @@ export default function Lesson({ id }) {
   const [combo, setCombo] = useState(0);
   const [stats, setStats] = useState({ answers: 0, firstTry: 0 });
   const [hint, setHint] = useState(null);
+  const [keysOpen, setKeysOpen] = useState(false); // the keyboard shortcuts list ("?")
   const [result, setResult] = useState(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -345,12 +350,32 @@ export default function Lesson({ id }) {
     setHint((h) => ({ items: h?.items || [], more: false, loading: true }));
     try {
       const attempt = current.kind === "mcq" ? undefined : typeof value === "string" ? value : typeof value?.code === "string" ? value.code : undefined;
-      const res = await api("/api/ai/hint", { method: "POST", body: { exercise_id: current.id, attempt, level } });
+      const res = await api("/api/ai/hint", { method: "POST", body: { exercise_id: current.id, attempt, level, attempt_id: session?.attempt_id } });
       setHint((h) => ({ items: [...(h?.items || []), { hint: res.hint, source: res.source }], more: !!res.more, loading: false }));
     } catch (e) {
       setHint((h) => ({ items: [...(h?.items || []), { hint: e.message, source: "error" }], more: false, loading: false }));
     }
   };
+
+  // Keyboard: H = a hint (again = a bigger one), ? = the list of shortcuts. Never while typing an answer.
+  const hintRef = useRef(askHint);
+  hintRef.current = askHint;
+  useEffect(() => {
+    const onKey = (e) => {
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      const t = e.target;
+      if (t instanceof HTMLInputElement || t instanceof HTMLTextAreaElement || t instanceof HTMLSelectElement || t?.isContentEditable) return;
+      if (e.key === "?") {
+        e.preventDefault();
+        setKeysOpen((o) => !o);
+      } else if ((e.key === "h" || e.key === "H") && phase === "play" && !feedback) {
+        if (!hint) hintRef.current(1);
+        else if (hint.more && !hint.loading) hintRef.current((hint.items?.length || 0) + 1);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [phase, feedback, hint]);
 
   if (phase === "loading")
     return (
@@ -468,8 +493,11 @@ export default function Lesson({ id }) {
             </>
           ) : (
             <>
-              <button className="btn-ghost hidden sm:inline-flex" onClick={() => askHint(1)} disabled={!!hint || !!feedback}>
+              <button className="btn-ghost hidden sm:inline-flex" onClick={() => askHint(1)} disabled={!!hint || !!feedback} aria-keyshortcuts="H">
                 Hint
+              </button>
+              <button type="button" className="btn-link hidden text-xs lg:inline" onClick={() => setKeysOpen(true)} aria-keyshortcuts="Shift+/">
+                Shortcuts <kbd className="rounded border-2 border-line px-1 font-mono">?</kbd>
               </button>
               <button
                 className={current && isAnswered(current.kind, value) ? "btn-primary w-full sm:w-48" : "btn-disabled w-full sm:w-48"}
@@ -482,6 +510,29 @@ export default function Lesson({ id }) {
           )}
         </div>
       </div>
+
+      <Modal open={keysOpen} onClose={() => setKeysOpen(false)} label="Keyboard shortcuts">
+        <h2 className="mb-3 text-lg font-black">Keyboard shortcuts</h2>
+        <dl className="space-y-2 text-sm">
+          {[
+            ["1 - 4", "Pick an answer (multiple choice)"],
+            ["Enter", "Check your answer, then continue"],
+            ["H", "Get a hint - press again for a bigger one"],
+            ["Esc", "Close a popup"],
+            ["?", "Show or hide this list"],
+          ].map(([k, what]) => (
+            <div key={k} className="flex items-center justify-between gap-4">
+              <dt>
+                <kbd className="rounded-lg border-2 border-b-4 border-line bg-surface px-2 py-0.5 font-mono text-xs font-bold">{k}</kbd>
+              </dt>
+              <dd className="text-right font-semibold text-muted">{what}</dd>
+            </div>
+          ))}
+        </dl>
+        <button type="button" className="btn-primary mt-5 w-full" onClick={() => setKeysOpen(false)}>
+          Got it
+        </button>
+      </Modal>
 
       <AnimatePresence>
         {feedback && (

@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { AddCourseDialog } from "@/components/CourseSwitcher";
 import DailyQuests from "@/components/DailyQuests";
+import { PlacementCard, StreakReminder, WeeklyRecap } from "@/components/LearnCards";
 import ScrollRow from "@/components/ScrollRow";
 import { COURSE_EVENT, currentCourse, myCourses, setCurrentCourse } from "@/lib/courses";
 import { courseTint, ErrorNote, Icon, IconTile, Mascot, ProgressBar } from "@/components/ui";
@@ -515,6 +516,8 @@ export default function Learn() {
             </button>
           </div>
         )}
+        <StreakReminder user={user} />
+        <WeeklyRecap user={user} />
         {/* course picker */}
         <ScrollRow label="Courses" selectedKey={slug} outerClassName="-mx-4 mb-6 sm:mx-0" className="px-4 pb-2 sm:px-0">
           {(courses ? myCourses(courses, slug, !!user?.debug) : Array.from({ length: 3 }, () => null)).map((c, i) =>
@@ -557,6 +560,7 @@ export default function Learn() {
           }}
         />
         <ErrorNote>{error}</ErrorNote>
+        {path && path.slug === slug && !user?.debug && <PlacementCard key={`placement-${path.slug}`} path={path} />}
 
         {!path ? (
           <PathSkeleton />

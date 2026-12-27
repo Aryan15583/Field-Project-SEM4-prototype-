@@ -97,7 +97,7 @@ function Result({ result, onAgain, onDone }) {
   );
 }
 
-export default function Practice({ course }) {
+export default function Practice({ course, mode }) {
   const router = useRouter();
   const { reload } = useAuth();
   const [session, setSession] = useState(null);
@@ -109,10 +109,10 @@ export default function Practice({ course }) {
     setSession(null);
     setResult(null);
     setError(null);
-    api("/api/practice/start", { method: "POST", body: course ? { course } : {} })
+    api("/api/practice/start", { method: "POST", body: { ...(course ? { course } : {}), ...(mode ? { mode } : {}) } })
       .then(setSession)
       .catch((e) => setError(e));
-  }, [course, round]);
+  }, [course, mode, round]);
 
   const onFinished = useCallback(
     (res) => {

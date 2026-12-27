@@ -59,12 +59,24 @@ export default function PracticeHub() {
               <Stat value={all.mistakes} label="Mistakes" tint="tint-red" />
               <Stat value={`${all.strong}/${all.total}`} label="Strong" tint="tint-teal" />
             </div>
-            {ready ? (
-              <Link href="/review" className="btn-primary mt-5 w-full">
-                Practise everything +{data.xp} XP
-              </Link>
-            ) : (
-              <p className="mt-5 text-center text-sm font-bold text-muted">Finish a lesson first - what you learn (and miss) shows up here.</p>
+            {(ready || all.missed_ever > 0) && (
+              <div className={`mt-5 grid gap-3 ${ready && all.missed_ever > 0 ? "sm:grid-cols-2" : ""}`}>
+                {ready && (
+                  <Link href="/review" className="btn-primary w-full">
+                    Practise everything +{data.xp} XP
+                  </Link>
+                )}
+                {all.missed_ever > 0 && (
+                  <Link href="/review?mode=mistakes" className={`${ready ? "btn-ghost" : "btn-primary"} tint-red w-full`}>
+                    Review my mistakes ({Math.min(all.missed_ever, data.session_size)})
+                  </Link>
+                )}
+              </div>
+            )}
+            {!ready && (
+              <p className="mt-5 text-center text-sm font-bold text-muted">
+                {all.missed_ever > 0 ? "Finish a few more lessons to unlock the full practice mix." : "Finish a lesson first - what you learn (and miss) shows up here."}
+              </p>
             )}
           </div>
 

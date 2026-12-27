@@ -87,6 +87,13 @@ export default function AppShell({ children }) {
 
   return (
     <div className="min-h-screen text-ink">
+      {/* keyboard and screen-reader users can jump past the menus */}
+      <a
+        href="#main"
+        className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-[60] focus:rounded-xl focus:bg-primary focus:px-4 focus:py-2 focus:font-extrabold focus:text-on-primary"
+      >
+        Skip to content
+      </a>
       {/* desktop sidebar */}
       <aside className="fixed inset-y-0 left-0 hidden w-64 flex-col border-r-2 border-line px-4 py-6 lg:flex">
         <Logo className="mb-8 px-3" />
@@ -126,7 +133,7 @@ export default function AppShell({ children }) {
 
       <FeedbackHost />
 
-      <main className="overflow-x-clip px-4 pb-[calc(6.5rem+env(safe-area-inset-bottom))] pt-5 sm:pt-6 lg:ml-64 lg:pb-10">
+      <main id="main" tabIndex={-1} className="outline-none overflow-x-clip px-4 pb-[calc(6.5rem+env(safe-area-inset-bottom))] pt-5 sm:pt-6 lg:ml-64 lg:pb-10">
         <div className="mx-auto max-w-5xl 3xl:max-w-6xl">
           {children}
         </div>
