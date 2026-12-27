@@ -195,13 +195,15 @@ def complete(attempt_id: str, user: CurrentUser, db: DB):
         # debug mode: finish instantly and save nothing (no XP, streak, badges or progress change)
         attempt.completed_at = datetime.now(timezone.utc)
         db.commit()
-        return {"certificate": None, "xp_awarded": lesson.xp_reward + (5 if attempt.mistakes == 0 else 0), "perfect": attempt.mistakes == 0,
-                "mistakes": attempt.mistakes, "new_badges": [], "streak": user.streak_current, "xp_total": user.xp_total, "debug": True}
+        clean = attempt.mistakes == 0 and not attempt.hinted
+        return {"certificate": None, "xp_awarded": lesson.xp_reward + (5 if clean else 0), "perfect": clean,
+                "mistakes": attempt.mistakes, "hinted": len(attempt.hinted or []), "new_badges": [], "streak": user.streak_current, "xp_total": user.xp_total, "debug": True}
     elapsed = datetime.now(timezone.utc) - gamification.aware(attempt.started_at)
     if elapsed.total_seconds() < MIN_SECONDS_PER_EXERCISE * len(required):
         raise HTTPException(400, "That was suspiciously fast. Take your time!")
 
-    perfect = attempt.mistakes == 0
+    # a perfect lesson needs no mistakes and no "nearly the answer" hint
+    perfect = attempt.mistakes == 0 and not attempt.hinted
     record = db.scalar(select(UserLesson).where(UserLesson.user_id == user.id, UserLesson.lesson_id == lesson.id))
     if record is None:
         xp = lesson.xp_reward + (5 if perfect else 0)
@@ -221,7 +223,7 @@ def complete(attempt_id: str, user: CurrentUser, db: DB):
     db.commit()
     return {
         "certificate": certificates.public(cert) if cert else None,
-        "xp_awarded": xp, "perfect": perfect, "mistakes": attempt.mistakes,
+        "xp_awarded": xp, "perfect": perfect, "mistakes": attempt.mistakes, "hinted": len(attempt.hinted or []),
         "new_badges": [{"key": k, **gamification.BADGES[k]} for k in new_badges],
         "streak": gamification.current_streak(user), "xp_total": user.xp_total,
     }

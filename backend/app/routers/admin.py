@@ -9,7 +9,9 @@ from sqlalchemy.orm import Session, selectinload
 
 from ..config import get_settings
 from ..db import get_db
-from ..models import AuditLog, Course, Exercise, Feedback, Lesson, Unit, User
+from datetime import datetime, timedelta, timezone
+
+from ..models import AuditLog, Course, Exercise, Feedback, Lesson, LessonAttempt, ReviewItem, Unit, User
 from ..security import mfa, tokens
 from ..security.deps import audit, is_owner, require_admin
 from ..security.ratelimit import limit
@@ -405,6 +407,91 @@ def feedback_list(_: Admin, db: DB, status: Literal["all", "new", "read", "done"
     counts["starred"] = db.scalar(select(func.count()).select_from(Feedback).where(Feedback.starred.is_(True))) or 0
     counts["bookmarked"] = db.scalar(select(func.count()).select_from(Feedback).where(Feedback.bookmarked.is_(True))) or 0
     return {"items": [_feedback_out(f, u) for f, u in db.execute(query).all()], "counts": counts}
+
+
+@router.get("/feedback/trends")
+def feedback_trends(_: Admin, db: DB, weeks: int = Query(8, ge=1, le=26)):
+    """What feedback says over time: ratings, categories, the screens it is about, and how much comes in each week."""
+    since = datetime.now(timezone.utc) - timedelta(weeks=weeks)
+    rows = db.execute(select(Feedback.rating, Feedback.category, Feedback.page, Feedback.created_at).where(Feedback.created_at >= since)).all()
+    rated = [r.rating for r in rows if r.rating]
+    by_page: dict[str, list] = {}
+    for r in rows:
+        page = (r.page or "").split("?")[0].strip() or "(not given)"
+        by_page.setdefault(page, []).append(r.rating)
+    week0 = datetime.now(timezone.utc).date()
+    week0 -= timedelta(days=week0.weekday())  # this week's Monday
+    per_week = {week0 - timedelta(weeks=i): {"count": 0, "ratings": []} for i in range(weeks)}
+    for r in rows:
+        d = (r.created_at if r.created_at.tzinfo else r.created_at.replace(tzinfo=timezone.utc)).date()
+        monday = d - timedelta(days=d.weekday())
+        if monday in per_week:
+            per_week[monday]["count"] += 1
+            if r.rating:
+                per_week[monday]["ratings"].append(r.rating)
+    avg = lambda xs: round(sum(xs) / len(xs), 1) if xs else None
+    return {
+        "weeks": weeks,
+        "total": len(rows),
+        "avg_rating": avg(rated),
+        "ratings": {str(n): sum(1 for x in rated if x == n) for n in range(1, 6)},
+        "categories": {c: sum(1 for r in rows if r.category == c) for c in ("bug", "idea", "content", "other")},
+        "pages": sorted(
+            ({"page": p, "count": len(rs), "avg_rating": avg([x for x in rs if x])} for p, rs in by_page.items()),
+            key=lambda x: (-x["count"], x["page"]),
+        )[:10],
+        "per_week": [{"week": w.isoformat(), "count": v["count"], "avg_rating": avg(v["ratings"])} for w, v in sorted(per_week.items())],
+    }
+
+
+@router.get("/stats/lessons")
+def lesson_stats(_: Admin, db: DB, course: str = Query(..., max_length=40), days: int = Query(30, ge=1, le=365)):
+    """Where learners struggle in one course: lessons people start and leave unfinished, and the most-missed questions."""
+    c = db.scalar(select(Course).where(Course.slug == course))
+    if c is None:
+        raise HTTPException(404, "Course not found")
+    since = datetime.now(timezone.utc) - timedelta(days=days)
+    lesson_rows = db.execute(
+        select(Lesson.id, Lesson.title, Unit.title, Unit.position, Lesson.position).join(Unit, Unit.id == Lesson.unit_id).where(Unit.course_id == c.id)
+    ).all()
+    meta = {r[0]: {"lesson_id": r[0], "lesson": r[1], "unit": r[2], "order": (r[3], r[4])} for r in lesson_rows}
+    attempts = db.execute(
+        select(LessonAttempt.lesson_id, LessonAttempt.completed_at, LessonAttempt.mistakes, LessonAttempt.user_id)
+        .where(LessonAttempt.lesson_id.in_(meta), LessonAttempt.started_at >= since)
+    ).all() if meta else []
+    per: dict[int, dict] = {}
+    for lid, done, mistakes, uid in attempts:
+        s = per.setdefault(lid, {"starts": 0, "finishes": 0, "mistakes": 0, "learners": set()})
+        s["starts"] += 1
+        s["learners"].add(uid)
+        if done is not None:
+            s["finishes"] += 1
+            s["mistakes"] += mistakes or 0
+    lessons = []
+    for lid, s in per.items():
+        lessons.append({
+            **{k: v for k, v in meta[lid].items() if k != "order"},
+            "starts": s["starts"], "finishes": s["finishes"], "learners": len(s["learners"]),
+            "quit_rate": round(100 * (s["starts"] - s["finishes"]) / s["starts"]),
+            "mistakes_per_finish": round(s["mistakes"] / s["finishes"], 1) if s["finishes"] else None,
+        })
+    lessons.sort(key=lambda x: (-x["quit_rate"], -x["starts"]))
+    missed = db.execute(
+        select(Exercise.id, Exercise.kind, Exercise.prompt, Exercise.lesson_id, func.sum(ReviewItem.lapses), func.count(ReviewItem.id))
+        .join(ReviewItem, ReviewItem.exercise_id == Exercise.id)
+        .where(Exercise.lesson_id.in_(meta), ReviewItem.lapses > 0)
+        .group_by(Exercise.id, Exercise.kind, Exercise.prompt, Exercise.lesson_id)
+        .order_by(func.sum(ReviewItem.lapses).desc())
+        .limit(15)
+    ).all() if meta else []
+    return {
+        "course": c.slug, "days": days,
+        "totals": {"starts": sum(s["starts"] for s in per.values()), "finishes": sum(s["finishes"] for s in per.values()),
+                   "learners": len(set().union(*(s["learners"] for s in per.values()))) if per else 0},
+        "lessons": lessons[:20],
+        "missed": [{"exercise_id": e, "kind": k, "prompt": (p or "")[:160], "lesson_id": l, "lesson": meta[l]["lesson"], "misses": int(m or 0), "learners": n}
+                   for e, k, p, l, m, n in missed],
+    }
 
 
 @router.post("/feedback/{feedback_id}/status")

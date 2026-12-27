@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 
 from ..config import get_settings
 from ..db import get_db
-from ..models import Contest, ContestEntry, Exercise, TestAttempt, User
+from ..models import Contest, ContestEntry, Exercise, LessonAttempt, TestAttempt, User
 from ..security.deps import get_current_user
 from ..security.ratelimit import check
 from ..services import ai_tutor, catalog
@@ -20,6 +20,7 @@ class HintIn(BaseModel):
     exercise_id: int
     attempt: str | None = Field(None, max_length=2000)
     level: int = Field(1, ge=1, le=3)  # 1 = a nudge, 2 = narrows it down, 3 = nearly the answer
+    attempt_id: str | None = Field(None, max_length=32)  # the lesson being played: level 3 there costs the perfect bonus
 
 
 @router.post("/hint")
@@ -33,8 +34,16 @@ async def get_hint(body: HintIn, user: Annotated[User, Depends(get_current_user)
         raise HTTPException(404, "Exercise not found")
     if _in_open_test(db, user, ex.id):
         raise HTTPException(403, "Hints aren't available during a test or contest - you've got this!")
+    cost = ""
+    if body.level >= 3 and body.attempt_id:
+        lesson_attempt = db.get(LessonAttempt, body.attempt_id)
+        if lesson_attempt and lesson_attempt.user_id == user.id and lesson_attempt.completed_at is None and lesson_attempt.lesson_id == ex.lesson_id:
+            if ex.id not in (lesson_attempt.hinted or []):
+                lesson_attempt.hinted = [*(lesson_attempt.hinted or []), ex.id]
+                db.commit()
+            cost = "perfect"
     text, source, more = await ai_tutor.hint(ex, body.attempt, body.level)
-    return {"hint": text, "source": source, "level": body.level, "more": more and body.level < 3}
+    return {"hint": text, "source": source, "level": body.level, "more": more and body.level < 3, "cost": cost}
 
 
 @router.get("/status")

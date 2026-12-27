@@ -4,7 +4,7 @@ Practice never costs hearts - it's how hearts are earned back - and gives a litt
 so it can't be farmed. Answers are graded on the server and revealed only after answering.
 """
 from datetime import datetime, timedelta, timezone
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
@@ -33,6 +33,7 @@ PRACTICE_XP_SESSIONS_PER_DAY = 5
 
 class StartIn(BaseModel):
     course: str | None = Field(None, max_length=40)
+    mode: Literal["review", "mistakes"] = "review"  # mistakes = only questions you have got wrong
 
 
 def _course_id(db: Session, slug: str | None) -> int | None:
@@ -65,9 +66,14 @@ def overview(user: CurrentUser, db: DB):
 @router.post("/start", dependencies=[Depends(limit("practice_start", 20))])
 def start(body: StartIn, user: CurrentUser, db: DB):
     course_id = _course_id(db, body.course)
-    questions = review.pick(db, user, course_id, debug=gamification.debug_active(user))
-    if len(questions) < review.MIN_SESSION:
-        raise HTTPException(409, "Nothing to practise yet - finish a lesson first, and your mistakes will show up here.")
+    if body.mode == "mistakes":
+        questions = review.pick_mistakes(db, user, course_id)
+        if not questions:
+            raise HTTPException(409, "No mistakes to review - every question you've answered, you got right. Nice!")
+    else:
+        questions = review.pick(db, user, course_id, debug=gamification.debug_active(user))
+        if len(questions) < review.MIN_SESSION:
+            raise HTTPException(409, "Nothing to practise yet - finish a lesson first, and your mistakes will show up here.")
     due = {e.id for e in questions} & set(
         db.scalars(select(ReviewItem.exercise_id).where(ReviewItem.user_id == user.id, ReviewItem.due_at <= datetime.now(timezone.utc)))
     )
@@ -76,7 +82,9 @@ def start(body: StartIn, user: CurrentUser, db: DB):
     db.commit()
     return {
         "attempt_id": attempt.id,
-        "title": "Practice" if course_id is None else f"{db.get(Course, course_id).title} practice",
+        "title": ("Mistakes review" if body.mode == "mistakes" else "Practice") if course_id is None
+        else f"{db.get(Course, course_id).title} {'mistakes' if body.mode == 'mistakes' else 'practice'}",
+        "mode": body.mode,
         "questions": [{**public_exercise(q), "review": q.id in due} for q in questions],
         "xp": PRACTICE_XP,
     }

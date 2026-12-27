@@ -68,7 +68,7 @@ def summary(db: Session, user: User, course_id: int | None = None) -> dict:
     total = db.scalar(_scoped(base, course_id)) or 0
     strong = db.scalar(_scoped(base.where(ReviewItem.box >= 3), course_id)) or 0
     next_due = db.scalar(_scoped(select(func.min(ReviewItem.due_at)).where(ReviewItem.user_id == user.id, ReviewItem.due_at > now), course_id))
-    return {"due": due, "mistakes": mistakes, "total": total, "strong": strong, "next_due_at": next_due.isoformat() if next_due else None}
+    return {"due": due, "mistakes": mistakes, "missed_ever": mistake_count(db, user, course_id), "total": total, "strong": strong, "next_due_at": next_due.isoformat() if next_due else None}
 
 
 def pick(db: Session, user: User, course_id: int | None = None, n: int = SESSION_SIZE, debug: bool = False) -> list[Exercise]:
@@ -101,6 +101,23 @@ def pick(db: Session, user: User, course_id: int | None = None, n: int = SESSION
     exercises = [db.get(Exercise, i) for i in chosen]
     rng.shuffle(exercises)
     return [e for e in exercises if e is not None]
+
+
+def pick_mistakes(db: Session, user: User, course_id: int | None = None, n: int = SESSION_SIZE) -> list[Exercise]:
+    """Only questions the learner has got wrong: the ones still missed (lowest box) first, then the most-missed."""
+    rows = db.execute(
+        _scoped(select(ReviewItem.exercise_id, ReviewItem.box, ReviewItem.lapses).where(ReviewItem.user_id == user.id, ReviewItem.lapses > 0), course_id)
+    ).all()
+    rng = random.SystemRandom()
+    rows = sorted(rows, key=lambda r: (r.box, -r.lapses, rng.random()))[:n]
+    exercises = [db.get(Exercise, r.exercise_id) for r in rows]
+    rng.shuffle(exercises)
+    return [e for e in exercises if e is not None]
+
+
+def mistake_count(db: Session, user: User, course_id: int | None = None) -> int:
+    """How many different questions the learner has ever got wrong (what a mistakes session can draw from)."""
+    return db.scalar(_scoped(select(func.count(ReviewItem.id)).where(ReviewItem.user_id == user.id, ReviewItem.lapses > 0), course_id)) or 0
 
 
 def _aware(dt: datetime) -> datetime:

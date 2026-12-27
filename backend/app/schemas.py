@@ -24,6 +24,7 @@ class MeOut(BaseModel):
     mfa_method: str
     friend_code: str
     reminder_emails: bool
+    practiced_today: bool = False  # earned XP today (the streak is safe for today)
     debug: bool = False  # admin debug mode is on (the app shows infinite hearts / XP / streak)
 
 
@@ -51,6 +52,7 @@ def me_out(db: Session, user: User) -> dict:
         mfa_method=user.mfa_method,
         friend_code=social.ensure_code(db, user),
         reminder_emails=bool(user.reminder_emails),
+        practiced_today=user.last_active_date == gamification.today(),
         debug=gamification.debug_active(user),
     ).model_dump()
 

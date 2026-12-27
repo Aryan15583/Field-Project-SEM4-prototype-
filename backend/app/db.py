@@ -85,7 +85,7 @@ _ADDED_COLUMNS = {
     "units": {"key": "VARCHAR(80)", "section": "VARCHAR(40) DEFAULT 'Beginner'"},
     "lessons": {"key": "VARCHAR(80)", "content_hash": "VARCHAR(64)", "is_project": "BOOLEAN DEFAULT FALSE"},
     "user_lessons": {"tested_out": "BOOLEAN DEFAULT FALSE"},
-    "lesson_attempts": {"chances": "JSON"},
+    "lesson_attempts": {"chances": "JSON", "hinted": "JSON"},
     "certificates": {"debug": "BOOLEAN DEFAULT FALSE"},
     "feedback": {"starred": "BOOLEAN DEFAULT FALSE", "bookmarked": "BOOLEAN DEFAULT FALSE"},
     # existing accounts were all enrolled with an authenticator app
