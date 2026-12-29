@@ -110,3 +110,29 @@ def test_admin_lesson_stats_and_feedback_trends(client):
     assert t["categories"] == {"bug": 1, "idea": 1, "content": 0, "other": 1}
     assert t["pages"][0] == {"page": "/learn", "count": 2, "avg_rating": 3.0}  # query strings are grouped together
     assert sum(w["count"] for w in t["per_week"]) == 3 and len(t["per_week"]) == 8
+
+
+def test_offline_pack_has_only_lessons_you_finished_and_checks_like_the_server(client):
+    from app.services import grading
+
+    enroll(client)
+    assert client.get("/api/practice/offline-pack").json()["questions"] == []
+    missed, quick = _first_lesson_with_mistake(client)
+    pack = client.get("/api/practice/offline-pack").json()
+    qs = pack["questions"]
+    first_lesson = _path(client)["units"][0]["lessons"][0]["id"]
+    assert qs and all(q["kind"] in ("mcq", "fill", "order") for q in qs)
+    assert qs[0]["id"] == missed and qs[0]["missed"] is True  # mistakes come first
+    with SessionLocal() as db:
+        for q in qs:
+            ex = db.get(Exercise, q["id"])
+            assert ex.lesson_id == first_lesson
+            # the answer the device would accept is the one the server accepts
+            c = q["check"]
+            answer = c["token"] if ex.kind == "mcq" else c["accepted"][0] if ex.kind == "fill" else c["alternatives"][0]
+            assert grading.grade(ex, answer), ex.id
+            if ex.kind == "mcq":
+                assert c["token"] in q["data"]["option_tokens"]
+    assert client.get("/api/practice/offline-pack").status_code == 200
+    client.post("/api/auth/logout")
+    assert client.get("/api/practice/offline-pack").status_code == 401

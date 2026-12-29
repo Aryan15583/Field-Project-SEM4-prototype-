@@ -30,6 +30,11 @@ const nextConfig = {
       { source: "/runners/ts-worker.mjs", headers: worker("script-src 'self' 'unsafe-eval'; connect-src 'self'") },
       { source: "/runners/py-worker.mjs", headers: worker("script-src 'self' 'unsafe-eval' 'wasm-unsafe-eval'; connect-src 'self'") },
       { source: "/runners/sql-worker.mjs", headers: worker("script-src 'self' 'wasm-unsafe-eval'; connect-src 'self'") },
+      // the offline page runs only its own two scripts (inline styles, no inline script, no network but this origin)
+      {
+        source: "/offline.html",
+        headers: [{ key: "Content-Security-Policy", value: "default-src 'self'; script-src 'self'; style-src 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'" }],
+      },
       // the service worker must always be re-checked so updates roll out; it may only load itself
       {
         source: "/sw.js",

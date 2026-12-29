@@ -6,23 +6,75 @@
 <title>Offline · Codeingo</title>
 <link rel="icon" href="/favicon.svg">
 <style>
-  :root { --bg: #ffffff; --ink: #111827; --muted: #4b5563; --primary: #1d6ff2; --line: #dbe4f3; }
-  @media (prefers-color-scheme: dark) { :root { --bg: #000000; --ink: #e5e7eb; --muted: #9ca3af; --primary: #22c55e; --line: #1f2937; } }
-  html, body { margin: 0; height: 100%; }
-  body { display: grid; place-items: center; background: var(--bg); color: var(--ink); font: 600 16px/1.5 system-ui, sans-serif; padding: 16px; box-sizing: border-box; text-align: center; }
-  .card { max-width: 380px; border: 2px solid var(--line); border-radius: 24px; padding: 32px 24px; }
+  :root { --bg: #ffffff; --ink: #111827; --muted: #4b5563; --primary: #1d6ff2; --primary-strong: #1556c2; --line: #dbe4f3; --surface: #f3f6fb; --ok: #15803d; --bad: #dc2626; }
+  @media (prefers-color-scheme: dark) { :root { --bg: #000000; --ink: #e5e7eb; --muted: #9ca3af; --primary: #22c55e; --primary-strong: #15803d; --line: #1f2937; --surface: #0b0f17; --ok: #22c55e; --bad: #f87171; } }
+  :root[data-theme="light"] { --bg: #ffffff; --ink: #111827; --muted: #4b5563; --primary: #1d6ff2; --primary-strong: #1556c2; --line: #dbe4f3; --surface: #f3f6fb; --ok: #15803d; --bad: #dc2626; }
+  :root[data-theme="dark"] { --bg: #000000; --ink: #e5e7eb; --muted: #9ca3af; --primary: #22c55e; --primary-strong: #15803d; --line: #1f2937; --surface: #0b0f17; --ok: #22c55e; --bad: #f87171; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; min-height: 100%; }
+  body { display: grid; place-items: center; min-height: 100dvh; background: var(--bg); color: var(--ink); font: 600 16px/1.5 system-ui, sans-serif; padding: 16px; }
+  [hidden] { display: none !important; }
+  .card { max-width: 380px; border: 2px solid var(--line); border-radius: 24px; padding: 32px 24px; text-align: center; }
   .logo { display: inline-grid; place-items: center; width: 64px; height: 64px; border-radius: 16px; background: var(--primary); }
   h1 { font-size: 24px; margin: 20px 0 8px; font-weight: 900; }
   p { color: var(--muted); margin: 0 0 24px; }
-  a { display: inline-block; background: var(--primary); color: #fff; text-decoration: none; font-weight: 800; text-transform: uppercase; padding: 12px 24px; border-radius: 16px; }
+  .primary, .ghost { display: block; width: 100%; font: inherit; font-weight: 800; text-transform: uppercase; letter-spacing: .02em; text-decoration: none; text-align: center; padding: 12px 20px; border-radius: 16px; cursor: pointer; }
+  .primary { background: var(--primary); color: #fff; border: 0; box-shadow: 0 4px 0 var(--primary-strong); }
+  .primary:disabled { opacity: .45; cursor: default; box-shadow: none; }
+  .ghost { background: transparent; color: var(--primary); border: 2px solid var(--line); margin-top: 12px; }
+  .ghost.small { width: 40px; height: 40px; padding: 0; margin: 0; border: 0; font-size: 20px; color: var(--muted); }
+  #pack-note { font-size: 13px; margin: 10px 0 0; }
+  button:focus-visible, a:focus-visible, input:focus-visible { outline: 3px solid var(--primary); outline-offset: 2px; }
+  /* practice */
+  #practice { width: 100%; max-width: 560px; align-self: start; }
+  .head { display: flex; align-items: center; gap: 12px; margin-bottom: 16px; }
+  .bar { flex: 1; height: 14px; border-radius: 99px; background: var(--line); overflow: hidden; }
+  .bar span { display: block; height: 100%; background: var(--primary); border-radius: 99px; transition: width .3s; }
+  .meta { font-size: 12px; font-weight: 800; text-transform: uppercase; letter-spacing: .08em; margin: 0 0 6px; }
+  .prompt { font-size: 21px; font-weight: 900; margin: 0 0 18px; line-height: 1.3; }
+  .code { background: var(--surface); border: 2px solid var(--line); border-radius: 16px; padding: 14px; font: 500 14px/1.5 ui-monospace, Menlo, Consolas, monospace; white-space: pre-wrap; overflow-x: auto; margin: 0 0 18px; }
+  .fill { display: flex; flex-wrap: wrap; align-items: center; }
+  .pre { white-space: pre-wrap; }
+  .blank { width: 10rem; max-width: 100%; margin: 0 4px; padding: 4px 8px; font: 600 15px ui-monospace, Menlo, Consolas, monospace; color: var(--primary); background: transparent; border: 2px solid var(--primary); border-bottom-width: 4px; border-radius: 10px; }
+  .blank.right { color: var(--ok); border-color: var(--ok); }
+  .blank.wrong { color: var(--bad); border-color: var(--bad); }
+  .options { display: grid; gap: 10px; }
+  .tile { display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; font: inherit; color: var(--ink); background: var(--bg); border: 2px solid var(--line); border-bottom-width: 4px; border-radius: 16px; padding: 12px 14px; cursor: pointer; }
+  .tile.picked { border-color: var(--primary); color: var(--primary); }
+  .tile.right, .tile.right-soft { border-color: var(--ok); color: var(--ok); }
+  .tile.wrong { border-color: var(--bad); color: var(--bad); }
+  .tile.used { visibility: hidden; }
+  .mono { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 14px; white-space: pre-wrap; word-break: break-word; }
+  .num { display: grid; place-items: center; flex: none; width: 26px; height: 26px; border: 2px solid currentColor; border-radius: 8px; font-size: 12px; font-weight: 900; opacity: .7; }
+  .built { min-height: 8rem; display: grid; gap: 8px; align-content: start; border-top: 2px solid var(--line); border-bottom: 2px solid var(--line); padding: 10px 0; margin-bottom: 14px; }
+  .bank { display: grid; gap: 8px; }
+  .foot { margin-top: 22px; }
+  .verdict { border-radius: 18px; padding: 16px; }
+  .verdict.right { background: color-mix(in srgb, var(--ok) 14%, transparent); }
+  .verdict.wrong { background: color-mix(in srgb, var(--bad) 12%, transparent); }
+  .verdict p { margin: 0 0 10px; color: var(--ink); }
+  .verdict-title { font-size: 20px; font-weight: 900; }
+  .verdict.right .verdict-title { color: var(--ok); }
+  .verdict.wrong .verdict-title { color: var(--bad); }
+  .answer { font-family: ui-monospace, Menlo, Consolas, monospace; white-space: pre-wrap; }
+  .expl { font-weight: 500; color: var(--muted) !important; }
+  .done { text-align: center; padding-top: 10vh; }
+  .big { font-size: 48px; font-weight: 900; color: var(--primary); margin: 0 0 8px; }
+  .muted { font-size: 14px; }
+  @media (prefers-reduced-motion: reduce) { .bar span { transition: none; } }
 </style>
 </head>
 <body>
-  <main class="card">
+  <main class="card" id="offline-intro">
     <span class="logo" aria-hidden="true"><svg width="36" height="36" viewBox="0 0 64 64"><path d="M24 20l-10 12 10 12M40 20l10 12-10 12" stroke="#fff" stroke-width="6" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
     <h1>You're offline</h1>
     <p>Codeingo needs a connection to load lessons and save your progress. Check your internet and try again.</p>
-    <a href="/learn">Try again</a>
+    <button type="button" class="primary" id="practise-offline" hidden>Practise offline</button>
+    <p id="pack-note" hidden></p>
+    <a class="ghost" href="/learn">Try again</a>
   </main>
+  <section id="practice" hidden aria-label="Offline practice"></section>
+  <script src="/offline-theme.js"></script>
+  <script src="/offline-practice.js"></script>
 </body>
 </html>

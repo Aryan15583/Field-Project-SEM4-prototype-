@@ -3,7 +3,9 @@
 import Link from "next/link";
 import { motion } from "motion/react";
 import { usePathname } from "next/navigation";
+import { useEffect } from "react";
 import { useAuth } from "@/lib/auth";
+import { refreshOfflinePack } from "@/lib/offline";
 import { usePwa } from "@/lib/pwa";
 import { pace } from "@/lib/motionPace";
 import SmoothScroll from "./SmoothScroll";
@@ -82,6 +84,12 @@ function InstallButton() {
 
 export default function AppShell({ children }) {
   const { user } = useAuth();
+  // keep a pack of questions for practising offline (quietly, a few seconds after the page has settled)
+  useEffect(() => {
+    if (!user || user.debug) return undefined;
+    const t = setTimeout(() => refreshOfflinePack(user), 5000);
+    return () => clearTimeout(t);
+  }, [user]);
   const isAdmin = user?.role === "admin";
   const items = isAdmin ? [...NAV, { to: "/admin", label: "Admin", icon: "shield", tint: "tint-red" }] : NAV;
 

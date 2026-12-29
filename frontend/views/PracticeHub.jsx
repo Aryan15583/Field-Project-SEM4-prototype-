@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { courseTint, ErrorNote, Icon, Mascot, ProgressBar } from "@/components/ui";
 import { api } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
+import { refreshOfflinePack } from "@/lib/offline";
 
 function Stat({ value, label, tint }) {
   return (
@@ -20,6 +21,11 @@ export default function PracticeHub() {
   const [data, setData] = useState(null);
   const [error, setError] = useState("");
 
+  // offline practice: make sure a pack is saved, and say how many questions it holds
+  const [offline, setOffline] = useState(0);
+  useEffect(() => {
+    if (user && !user.debug) refreshOfflinePack(user).then((p) => setOffline(p?.questions?.length || 0));
+  }, [user]);
   useEffect(() => {
     api("/api/practice/overview")
       .then(setData)
@@ -79,6 +85,18 @@ export default function PracticeHub() {
               </p>
             )}
           </div>
+
+          {offline > 0 && (
+            <p className="card flex items-center gap-3 p-4 text-sm font-semibold text-muted">
+              <Icon name="bolt" className="h-5 w-5 shrink-0 text-primary" />
+              <span className="flex-1">
+                {offline} questions are saved on this device for offline practice. With no connection, Codeingo offers them on its offline page (no XP offline).
+              </span>
+              <a href="/offline.html" className="btn-link shrink-0">
+                Try it
+              </a>
+            </p>
+          )}
 
           <div className="card divide-y-2 divide-line">
             {data.courses.map((c) => {

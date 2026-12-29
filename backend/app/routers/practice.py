@@ -3,6 +3,7 @@
 Practice never costs hearts - it's how hearts are earned back - and gives a little XP, capped per day
 so it can't be farmed. Answers are graded on the server and revealed only after answering.
 """
+import random
 from datetime import datetime, timedelta, timezone
 from typing import Annotated, Literal
 
@@ -13,7 +14,7 @@ from sqlalchemy.orm import Session
 
 from ..config import get_settings
 from ..db import get_db
-from ..models import Course, Exercise, PracticeAttempt, ReviewItem, User, XpEvent
+from ..models import Course, Exercise, Lesson, PracticeAttempt, ReviewItem, Unit, User, UserLesson, XpEvent
 from ..schemas import public_exercise
 from ..security.deps import get_current_user
 from ..security.ratelimit import limit
@@ -60,6 +61,51 @@ def overview(user: CurrentUser, db: DB):
         "xp": PRACTICE_XP,
         "session_size": review.SESSION_SIZE,
         "min_items": review.MIN_SESSION,
+    }
+
+
+OFFLINE_PACK_SIZE = 80
+OFFLINE_KINDS = ("mcq", "fill", "order")  # checkable on the device; code questions need the server's checks
+
+
+def _offline_check(ex: Exercise) -> dict:
+    """What the device needs to check an answer itself. Only ever sent for questions the learner has already met."""
+    sol = ex.solution or {}
+    if ex.kind == "mcq":
+        return {"token": grading.option_token(ex.id, sol.get("index", -1))}
+    if ex.kind == "fill":
+        return {"accepted": list(sol.get("accepted", []))}
+    return {"alternatives": sol.get("alternatives", [list(range(len((ex.data or {}).get("lines", []))))])}
+
+
+@router.get("/offline-pack", dependencies=[Depends(limit("offline_pack", 12, 3600))])
+def offline_pack(user: CurrentUser, db: DB):
+    """Questions to practise with no connection: your mistakes first, then others from lessons you have finished.
+    Answered on the device - no XP, hearts or review schedule change - so only questions you have already seen are
+    included (lesson results show their answers anyway)."""
+    rng = random.SystemRandom()
+    stmt = (
+        select(Exercise, Course.slug, Course.title, Course.icon)
+        .join(Lesson, Lesson.id == Exercise.lesson_id)
+        .join(Unit, Unit.id == Lesson.unit_id)
+        .join(Course, Course.id == Unit.course_id)
+        .where(Exercise.kind.in_(OFFLINE_KINDS))
+    )
+    if not gamification.debug_active(user):
+        stmt = stmt.join(UserLesson, (UserLesson.lesson_id == Lesson.id) & (UserLesson.user_id == user.id) & (UserLesson.completed_count > 0))
+    rows = list(db.execute(stmt).all())
+    missed = dict(db.execute(select(ReviewItem.exercise_id, ReviewItem.lapses).where(ReviewItem.user_id == user.id, ReviewItem.lapses > 0)).all())
+    rng.shuffle(rows)
+    rows.sort(key=lambda r: -missed.get(r[0].id, 0))  # (stable: mistakes first, the rest stay shuffled)
+    rows = rows[:OFFLINE_PACK_SIZE]
+    return {
+        "made_at": datetime.now(timezone.utc).isoformat(),
+        "user_id": user.id,
+        "questions": [
+            {**public_exercise(ex), "course": {"slug": slug, "title": title, "icon": icon}, "missed": ex.id in missed,
+             "check": _offline_check(ex), "answer": grading.reveal(ex), "explanation": ex.explanation or ""}
+            for ex, slug, title, icon in rows
+        ],
     }
 
 

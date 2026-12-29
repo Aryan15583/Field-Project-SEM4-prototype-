@@ -2,6 +2,7 @@
 
 import { createContext, useCallback, useContext, useEffect, useState } from "react";
 import { api, clearCache, ensureCsrf } from "./api";
+import { PACK_KEY } from "./offline";
 
 const AuthContext = createContext(null);
 
@@ -27,6 +28,7 @@ const saveSnapshot = (me) => {
 const dropSnapshot = () => {
   try {
     localStorage.removeItem(SNAPSHOT);
+    localStorage.removeItem(PACK_KEY); // the offline practice pack belongs to the account that signed out
   } catch {
     /* ignore */
   }
